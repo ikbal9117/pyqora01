@@ -1,0 +1,11 @@
+{
+  "hosting": {
+    "public": "web",
+    "ignore": [
+      "firebase.hosting.json",
+      "README.md",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

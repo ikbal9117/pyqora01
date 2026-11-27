@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PYQora — Admin Content Panel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8f9fb;
+      --surface: #ffffff;
+      --subtle: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --on-primary: #ffffff;
+      --primary-soft: #eff6ff;
+      --primary-on-soft: #1e3a8a;
+      --emerald: #047857;
+      --emerald-hover: #065f46;
+      --on-emerald: #ffffff;
+      --emerald-soft: #ecfdf5;
+      --emerald-on-soft: #065f46;
+      --emerald-border: #a7f3d0;
+      --coral: #dc2626;
+      --coral-hover: #b91c1c;
+      --on-coral: #ffffff;
+      --coral-soft: #fef2f2;
+      --coral-on-soft: #991b1b;
+      --coral-border: #fecaca;
+      --amber-soft: #fffbeb;
+      --amber-on-soft: #92400e;
+      --amber-border: #fde68a;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --subtle: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --primary: #60a5fa;
+      --primary-hover: #3b82f6;
+      --on-primary: #0b1120;
+      --primary-soft: #172554;
+      --primary-on-soft: #dbeafe;
+      --emerald: #34d399;
+      --emerald-hover: #10b981;
+      --on-emerald: #064e3b;
+      --emerald-soft: #064e3b;
+      --emerald-on-soft: #a7f3d0;
+      --emerald-border: #065f46;
+      --coral: #f87171;
+      --coral-hover: #ef4444;
+      --on-coral: #450a0a;
+      --coral-soft: #450a0a;
+      --coral-on-soft: #fecaca;
+      --coral-border: #7f1d1d;
+      --amber-soft: #451a03;
+      --amber-on-soft: #fde68a;
+      --amber-border: #78350f;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.55; min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, .brand-name {
+      font-family: "Plus Jakarta Sans", "Inter", -apple-system, sans-serif;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    h2 { font-size: 20px; font-weight: 700; line-height: 1.3; }
+    h3 { font-size: 16px; font-weight: 700; line-height: 1.35; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; }
+
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-link {
+      display: inline-flex; align-items: center; gap: 8px;
+      color: var(--text); text-decoration: none;
+    }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: var(--primary-soft); border: 1px solid var(--border);
+      color: var(--primary); display: inline-flex; align-items: center; justify-content: center;
+      font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; font-size: 13px;
+    }
+    .brand-name { font-size: 17px; font-weight: 800; }
+    .nav-tabs {
+      display: flex; gap: 4px; flex-wrap: wrap;
+      background: var(--subtle); padding: 3px; border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .nav-tabs button {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 6px 12px; font-size: 13px; font-weight: 600; border-radius: 7px; min-height: 32px;
+    }
+    .nav-tabs button:hover { color: var(--text); background: transparent; }
+    .nav-tabs button.active {
+      background: var(--surface); color: var(--text); border-color: var(--border);
+    }
+
+    .container {
+      max-width: 980px; margin: 0 auto; padding: 24px 16px 64px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px;
+    }
+    .auth-card { max-width: 440px; width: 100%; margin: 24px auto; padding: 28px 24px; }
+    .auth-header {
+      display: flex; flex-direction: column; gap: 6px; text-align: center; margin-bottom: 4px;
+    }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .col { display: flex; flex-direction: column; gap: 12px; }
+    .flex-1 { flex: 1; min-width: 180px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .phone-row { display: grid; grid-template-columns: 86px 1fr; gap: 8px; }
+    @media (max-width: 640px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      header { padding: 10px 14px; }
+      .container { padding: 16px 12px 48px; }
+    }
+
+    .segmented {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;
+      padding: 4px; border-radius: 10px; background: var(--subtle);
+      border: 1px solid var(--border);
+    }
+    .segmented button {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 8px 10px; font-size: 13px; font-weight: 600; border-radius: 7px; min-height: 36px;
+    }
+    .segmented button:hover { color: var(--text); background: transparent; }
+    .segmented button.active {
+      background: var(--surface); color: var(--text); border-color: var(--border);
+    }
+
+    .divider {
+      display: flex; align-items: center; gap: 12px;
+      color: var(--muted); font-size: 12px; font-weight: 500; margin: 2px 0;
+    }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+    button {
+      font: inherit; font-size: 14px; cursor: pointer;
+      border-radius: 10px; border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--text);
+      padding: 9px 14px; font-weight: 600; min-height: 40px;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    button:hover:not(:disabled) { background: var(--subtle); }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    button.emerald { background: var(--emerald); color: var(--on-emerald); border-color: var(--emerald); }
+    button.emerald:hover:not(:disabled) { background: var(--emerald-hover); border-color: var(--emerald-hover); }
+    button.danger { background: var(--coral); color: var(--on-coral); border-color: var(--coral); }
+    button.danger:hover:not(:disabled) { background: var(--coral-hover); border-color: var(--coral-hover); }
+    button.soft { background: var(--primary-soft); color: var(--primary-on-soft); border-color: var(--border); }
+    button.soft:hover:not(:disabled) { border-color: var(--primary); }
+    button.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+    button.small { padding: 6px 11px; font-size: 13px; border-radius: 8px; min-height: 34px; }
+    button.link {
+      border: none; background: transparent; color: var(--primary);
+      padding: 4px 2px; font-size: 13px; font-weight: 600; min-height: auto;
+    }
+    button.link:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+    .badge-remove {
+      padding: 0 4px; min-height: auto; border: none; background: transparent;
+      color: inherit; font-size: 14px; line-height: 1; border-radius: 4px;
+    }
+    .badge-remove:hover:not(:disabled) { background: transparent; opacity: 0.7; }
+
+    input, select, textarea {
+      font: inherit; font-size: 14px; color: var(--text); background: var(--surface);
+      border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px 12px;
+      width: 100%; min-height: 42px;
+      transition: border-color 0.15s ease;
+    }
+    input:hover, select:hover, textarea:hover { border-color: var(--muted); }
+    textarea { min-height: 132px; resize: vertical; line-height: 1.5; }
+    textarea.mono-input { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; font-size: 13px; }
+    .field-note {
+      display: flex; align-items: center; padding: 10px 12px; border-radius: 10px;
+      background: var(--subtle); border: 1px solid var(--border); color: var(--muted); font-size: 13px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      background: var(--primary-soft); color: var(--primary-on-soft);
+      border: 1px solid var(--border);
+    }
+    .badge.amber { background: var(--amber-soft); color: var(--amber-on-soft); border-color: var(--amber-border); }
+    .error-box {
+      padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 500;
+      background: var(--coral-soft); color: var(--coral-on-soft); border: 1px solid var(--coral-border);
+    }
+    .info-box {
+      padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 500;
+      background: var(--emerald-soft); color: var(--emerald-on-soft); border: 1px solid var(--emerald-border);
+    }
+    .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 50;
+      background: var(--text); color: var(--bg);
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <a class="brand-link" href="../">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span class="brand-name">PYQora</span>
+      </a>
+      <span class="badge">Admin</span>
+    </div>
+    <nav class="nav-tabs" id="adminTabs" aria-label="Admin sections">
+      <button class="active" data-tab="import" type="button">Import Questions</button>
+      <button data-tab="exams" type="button">Exams &amp; Sub-Branches</button>
+      <button data-tab="review" type="button">Review Queue</button>
+    </nav>
+    <div class="row">
+      <button id="themeBtn" class="small" type="button">Dark Mode</button>
+      <button id="configBtn" class="small" type="button">Firebase Setup</button>
+      <button id="authBtn" class="primary small" type="button">Admin Sign In</button>
+    </div>
+  </header>
+
+  <main class="container" id="appRoot"></main>
+  <div id="recaptcha-container"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithEmailAndPassword,
+      sendPasswordResetEmail,
+      sendEmailVerification,
+      RecaptchaVerifier,
+      signInWithPhoneNumber,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      query,
+      orderBy,
+      onSnapshot,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      writeBatch,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    import {
+      loadFirebaseConfig,
+      saveFirebaseConfig,
+      isFirebaseConfigured,
+      extractConfigFromSnippet
+    } from "../firebase-config.js";
+
+    const BOOTSTRAP_ADMIN_EMAIL = "hatkeboyzktr012@gmail.com";
+
+    const state = {
+      cfg: loadFirebaseConfig(),
+      user: null,
+      isAdmin: false,
+      adminChecked: false,
+      exams: [],
+      questions: [],
+      tab: "import",
+      importMode: "text", // text | json | single
+      selectedExamId: "",
+      selectedSubBranch: "",
+      reviewFilter: "pending_review",
+      showConfig: false,
+      // Auth state
+      authTab: "email",
+      authEmail: "",
+      authPassword: "",
+      phoneCode: "+91",
+      phoneNumber: "",
+      phoneOtp: "",
+      phoneOtpSent: false,
+      authBusy: false,
+      authError: "",
+      authInfo: ""
+    };
+
+    let auth = null, db = null, unsubs = [], dataUnsubs = [];
+    let recaptchaVerifier = null;
+    let phoneConfirmation = null;
+
+    const root = document.getElementById("appRoot");
+    const authBtn = document.getElementById("authBtn");
+    const themeBtn = document.getElementById("themeBtn");
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(showToast._tm);
+      showToast._tm = setTimeout(() => t.classList.add("hidden"), 3200);
+    }
+
+    function el(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "class") node.className = v;
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (k === "value") node.value = v ?? "";
+        else if (v !== null && v !== undefined && v !== false) node.setAttribute(k, v === true ? "" : String(v));
+      }
+      for (const c of children) {
+        if (c === null || c === undefined || c === false) continue;
+        node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      }
+      return node;
+    }
+
+    const savedTheme = localStorage.getItem("pyqora_theme") || "light";
+    document.documentElement.setAttribute("data-theme", savedTheme);
+    themeBtn.textContent = savedTheme === "dark" ? "Light Mode" : "Dark Mode";
+    themeBtn.onclick = () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("pyqora_theme", next);
+      themeBtn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    };
+
+    document.getElementById("configBtn").onclick = () => { state.showConfig = !state.showConfig; render(); };
+    document.querySelectorAll("#adminTabs button").forEach(btn => {
+      btn.onclick = () => {
+        state.tab = btn.dataset.tab;
+        document.querySelectorAll("#adminTabs button").forEach(b => b.classList.toggle("active", b === btn));
+        render();
+      };
+    });
+
+    function clearRecaptcha() {
+      if (recaptchaVerifier) {
+        try { recaptchaVerifier.clear(); } catch {}
+        recaptchaVerifier = null;
+      }
+      const host = document.getElementById("recaptcha-container");
+      if (host) host.textContent = "";
+    }
+
+    function getRecaptchaVerifier() {
+      if (!recaptchaVerifier) {
+        recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
+          size: "invisible",
+          "expired-callback": () => clearRecaptcha()
+        });
+      }
+      return recaptchaVerifier;
+    }
+
+    function friendlyAuthError(err) {
+      const code = err?.code || "";
+      if (code === "auth/invalid-credential" || code === "auth/wrong-password") return "Incorrect email or password.";
+      if (code === "auth/user-not-found") return "No admin account found for this email.";
+      if (code === "auth/invalid-phone-number") return "Enter a valid phone number with country code (e.g. +919876543210).";
+      if (code === "auth/invalid-verification-code") return "Invalid OTP code.";
+      if (code === "auth/unauthorized-domain") return "Add this domain in Firebase Console → Authentication → Settings → Authorized domains.";
+      return err?.message || "Authentication failed.";
+    }
+
+    async function handleEmailSignIn() {
+      if (!state.authEmail.trim() || !state.authPassword) {
+        state.authError = "Enter admin email and password.";
+        render();
+        return;
+      }
+      state.authBusy = true; state.authError = ""; state.authInfo = ""; render();
+      try {
+        await signInWithEmailAndPassword(auth, state.authEmail.trim(), state.authPassword);
+      } catch (e) {
+        state.authError = friendlyAuthError(e);
+      } finally {
+        state.authBusy = false; render();
+      }
+    }
+
+    async function handleForgotPassword() {
+      if (!state.authEmail.trim()) {
+        state.authError = "Enter your email first."; render(); return;
+      }
+      state.authBusy = true; state.authError = ""; state.authInfo = ""; render();
+      try {
+        await sendPasswordResetEmail(auth, state.authEmail.trim());
+        state.authInfo = `Reset link sent to ${state.authEmail.trim()}.`;
+      } catch (e) {
+        state.authError = friendlyAuthError(e);
+      } finally {
+        state.authBusy = false; render();
+      }
+    }
+
+    async function handleSendOtp() {
+      const raw = state.phoneNumber.trim().replace(/\s+/g, "");
+      if (!raw) { state.authError = "Enter your phone number."; render(); return; }
+      const fullPhone = raw.startsWith("+") ? raw : `${state.phoneCode.trim() || "+91"}${raw}`;
+      state.authBusy = true; state.authError = ""; state.authInfo = ""; render();
+      try {
+        phoneConfirmation = await signInWithPhoneNumber(auth, fullPhone, getRecaptchaVerifier());
+        state.phoneOtpSent = true;
+        state.authInfo = `OTP sent to ${fullPhone}.`;
+      } catch (e) {
+        clearRecaptcha();
+        state.authError = friendlyAuthError(e);
+      } finally {
+        state.authBusy = false; render();
+      }
+    }
+
+    async function handleVerifyOtp() {
+      if (!state.phoneOtp.trim() || !phoneConfirmation) {
+        state.authError = "Enter the 6-digit OTP."; render(); return;
+      }
+      state.authBusy = true; state.authError = ""; state.authInfo = ""; render();
+      try {
+        await phoneConfirmation.confirm(state.phoneOtp.trim());
+        state.phoneOtpSent = false;
+        state.phoneOtp = "";
+        phoneConfirmation = null;
+        clearRecaptcha();
+      } catch (e) {
+        state.authError = friendlyAuthError(e);
+      } finally {
+        state.authBusy = false; render();
+      }
+    }
+
+    async function handleGoogleSignIn() {
+      state.authBusy = true; state.authError = ""; state.authInfo = ""; render();
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (e) {
+        state.authError = friendlyAuthError(e);
+      } finally {
+        state.authBusy = false; render();
+      }
+    }
+
+    function normalizeText(str) {
+      return (str || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 4000);
+    }
+
+    function slugifyExamId(name, shortName) {
+      const ascii = (shortName || name).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+      return ascii.length >= 2 ? ascii.slice(0, 32) : "exam_" + Date.now();
+    }
+
+    // Normal Text parser matching Android PYQora (supports English & Hindi markers)
+    function parseNormalText(raw, exam, subBranch, defYear, defSubject, defTopic, sourceName) {
+      const blocks = raw.replace(/\r\n/g, "\n").split(/\n\s*\n+/).map(b => b.trim()).filter(Boolean);
+      const out = [];
+      blocks.forEach((block, idx) => {
+        const lines = block.split("\n").map(l => l.trim()).filter(Boolean);
+        let qParts = [], options = [], answer = "A", solution = "", subject = defSubject, topic = defTopic, year = defYear;
+        for (const line of lines) {
+          let m;
+          if ((m = line.match(/^(?:Ans|Answer|Key|उत्तर)\s*[:.\-]\s*(.+)$/i))) {
+            answer = m[1].trim();
+          } else if ((m = line.match(/^(?:Exp|Explanation|Sol|Solution|व्याख्या|हल)\s*[:.\-]\s*(.+)$/i))) {
+            solution = m[1].trim();
+          } else if ((m = line.match(/^(?:Subject|विषय)\s*[:.\-]\s*(.+)$/i))) {
+            subject = m[1].trim();
+          } else if ((m = line.match(/^(?:Topic|Chapter|अध्याय)\s*[:.\-]\s*(.+)$/i))) {
+            topic = m[1].trim();
+          } else if ((m = line.match(/^(?:Year|वर्ष)\s*[:.\-]\s*(\d{4})/i))) {
+            year = Number(m[1]) || defYear;
+          } else if ((m = line.match(/^(?:\(?([A-Da-d])\)?[).:\-])\s*(.+)$/))) {
+            options.push(`${m[1].toUpperCase()}) ${m[2].trim()}`);
+          } else {
+            const clean = line.replace(/^(?:Q\.?\s*\d*[:.)\-]?|प्रश्न\s*\d*[:.)\-]?|\d+[).])\s*/i, "");
+            if (clean) qParts.push(clean);
+          }
+        }
+        const questionText = qParts.join(" ").trim();
+        if (questionText.length >= 6) {
+          const safeYear = Math.min(2035, Math.max(1950, Number(year) || 2024));
+          out.push({
+            examId: exam.id,
+            examShortName: (exam.shortName || "Exam").slice(0, 30),
+            ...(subBranch ? { subBranch: subBranch.slice(0, 80) } : {}),
+            paperId: `${exam.id}_${safeYear}_text`.replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 120),
+            year: safeYear,
+            shift: "Normal Text Import",
+            subjectName: (subject || "General").slice(0, 100),
+            topicName: (topic || "General").slice(0, 120),
+            questionNumber: Math.min(500, Math.max(1, idx + 1)),
+            questionText: questionText.slice(0, 4000),
+            normalizedText: normalizeText(questionText),
+            questionType: options.length === 0 ? "NUMERICAL" : "MCQ",
+            difficulty: "Medium",
+            options: options.slice(0, 6),
+            officialAnswer: (answer || "A").slice(0, 500),
+            verifiedSolution: solution.slice(0, 5000),
+            conceptTags: [(topic || "General").slice(0, 60)],
+            importantFormulas: [],
+            verificationStatus: "pending_review",
+            sourceReference: (sourceName || "Web Normal Text Import").slice(0, 300),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+        }
+      });
+      return out;
+    }
+
+    function detachDataListeners() {
+      dataUnsubs.forEach(u => u());
+      dataUnsubs = [];
+    }
+
+    function attachAdminListeners() {
+      detachDataListeners();
+      dataUnsubs.push(onSnapshot(query(collection(db, "exams"), orderBy("displayOrder")), (snap) => {
+        state.exams = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (!state.selectedExamId && state.exams.length) state.selectedExamId = state.exams[0].id;
+        render();
+      }, (err) => showToast("Exams load error: " + err.message)));
+      dataUnsubs.push(onSnapshot(collection(db, "questions"), (snap) => {
+        state.questions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        render();
+      }, (err) => showToast("Questions load error: " + err.message)));
+    }
+
+    function initFirebaseIfReady() {
+      if (!isFirebaseConfigured(state.cfg)) {
+        state.showConfig = true;
+        render();
+        return;
+      }
+      const app = initializeApp(state.cfg, "pyqora-admin-" + Date.now());
+      auth = getAuth(app);
+      db = getFirestore(app, state.cfg.databaseId);
+
+      onAuthStateChanged(auth, (user) => {
+        unsubs.forEach(u => u());
+        unsubs = [];
+        detachDataListeners();
+        state.user = user;
+        state.isAdmin = false;
+        state.adminChecked = false;
+        if (!user) {
+          authBtn.textContent = "Admin Sign In";
+          authBtn.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+          render();
+          return;
+        }
+        authBtn.textContent = "Sign Out";
+        authBtn.onclick = () => signOut(auth);
+
+        const isBootstrapVerified =
+          (user.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL && user.emailVerified === true;
+
+        // Check /admins/{uid} matching firestore.rules isAdmin()
+        unsubs.push(onSnapshot(doc(db, "admins", user.uid), (snap) => {
+          state.adminChecked = true;
+          const nextIsAdmin = snap.exists() || isBootstrapVerified;
+          const becameAdmin = nextIsAdmin && !state.isAdmin;
+          state.isAdmin = nextIsAdmin;
+          if (becameAdmin) attachAdminListeners();
+          if (!nextIsAdmin) detachDataListeners();
+          render();
+        }, () => {
+          state.adminChecked = true;
+          const becameAdmin = isBootstrapVerified && !state.isAdmin;
+          state.isAdmin = isBootstrapVerified;
+          if (becameAdmin) attachAdminListeners();
+          render();
+        }));
+      });
+    }
+
+    async function stageQuestionList(list, exam, format, sourceName) {
+      const existingNorms = new Set(state.questions.filter(q => q.examId === exam.id).map(q => q.normalizedText));
+      let imported = 0, skipped = 0;
+      const batch = writeBatch(db);
+      for (const q of list) {
+        if (existingNorms.has(q.normalizedText)) { skipped++; continue; }
+        existingNorms.add(q.normalizedText);
+        batch.set(doc(collection(db, "questions")), q);
+        imported++;
+      }
+      batch.set(doc(collection(db, "admin_imports")), {
+        adminUid: state.user.uid,
+        sourceName: (sourceName || format).slice(0, 200),
+        format,
+        examId: exam.id,
+        totalRecords: list.length,
+        importedCount: imported,
+        duplicateSkippedCount: skipped,
+        status: "pending_review",
+        notes: "Uploaded via PYQora Admin Web",
+        createdAt: serverTimestamp()
+      });
+      await batch.commit();
+      showToast(`Staged ${imported} question(s) for Review (${skipped} duplicates skipped).`);
+    }
+
+    function renderConfigCard() {
+      const apiKeyIn = el("input", { placeholder: "Firebase Web API Key (AIza...)", value: state.cfg.apiKey || "" });
+      const appIdIn = el("input", { placeholder: "Firebase Web App ID (1:191512806734:web:...)", value: state.cfg.appId || "" });
+      const snippetIn = el("textarea", { placeholder: "Or paste the full firebaseConfig = { ... } snippet from Firebase Console here" });
+      snippetIn.addEventListener("input", () => {
+        const parsed = extractConfigFromSnippet(snippetIn.value);
+        if (parsed.apiKey) apiKeyIn.value = parsed.apiKey;
+        if (parsed.appId) appIdIn.value = parsed.appId;
+      });
+      return el("div", { class: "card col" },
+        el("h3", {}, "Connect PYQora Admin Web to Firebase"),
+        el("p", { class: "muted" }, `Project: ${state.cfg.projectId} • Database: ${state.cfg.databaseId}`),
+        snippetIn,
+        apiKeyIn,
+        appIdIn,
+        el("div", { class: "row" },
+          el("button", {
+            class: "primary",
+            onClick: () => {
+              state.cfg = saveFirebaseConfig({ apiKey: apiKeyIn.value.trim(), appId: appIdIn.value.trim() });
+              state.showConfig = false;
+              location.reload();
+            }
+          }, "Save & Connect"),
+          el("button", { onClick: () => { state.showConfig = false; render(); } }, "Close")
+        )
+      );
+    }
+
+    function renderAuthCard() {
+      const card = el("div", { class: "card auth-card col" },
+        el("div", { class: "auth-header" },
+          el("h2", {}, "Admin Sign In"),
+          el("p", { class: "muted" }, "Sign in with your administrator Google account, verified Email/Password, or authorized Phone OTP.")
+        ),
+        el("div", { class: "segmented" },
+          el("button", {
+            class: state.authTab === "email" ? "active" : "",
+            onClick: () => { state.authTab = "email"; state.authError = ""; state.authInfo = ""; render(); }
+          }, "Email"),
+          el("button", {
+            class: state.authTab === "phone" ? "active" : "",
+            onClick: () => { state.authTab = "phone"; state.authError = ""; state.authInfo = ""; render(); }
+          }, "Phone OTP")
+        )
+      );
+
+      if (state.authError) card.appendChild(el("div", { class: "error-box" }, state.authError));
+      if (state.authInfo) card.appendChild(el("div", { class: "info-box" }, state.authInfo));
+
+      if (state.authTab === "email") {
+        card.appendChild(el("input", {
+          type: "email",
+          placeholder: "Admin email",
+          value: state.authEmail,
+          onInput: (e) => { state.authEmail = e.target.value; }
+        }));
+        card.appendChild(el("input", {
+          type: "password",
+          placeholder: "Password",
+          value: state.authPassword,
+          onInput: (e) => { state.authPassword = e.target.value; },
+          onKeydown: (e) => { if (e.key === "Enter") handleEmailSignIn(); }
+        }));
+        card.appendChild(el("button", {
+          class: "primary",
+          disabled: state.authBusy,
+          onClick: handleEmailSignIn
+        }, state.authBusy ? "Signing in..." : "Sign In with Email"));
+        card.appendChild(el("button", { class: "link", onClick: handleForgotPassword }, "Forgot password?"));
+      } else {
+        card.appendChild(el("div", { class: "phone-row" },
+          el("input", {
+            type: "text",
+            placeholder: "+91",
+            value: state.phoneCode,
+            onInput: (e) => { state.phoneCode = e.target.value; }
+          }),
+          el("input", {
+            type: "tel",
+            placeholder: "10-digit mobile number",
+            value: state.phoneNumber,
+            onInput: (e) => { state.phoneNumber = e.target.value; }
+          })
+        ));
+        if (!state.phoneOtpSent) {
+          card.appendChild(el("button", {
+            class: "primary",
+            disabled: state.authBusy,
+            onClick: handleSendOtp
+          }, state.authBusy ? "Sending OTP..." : "Send OTP"));
+        } else {
+          card.appendChild(el("input", {
+            type: "text",
+            inputmode: "numeric",
+            placeholder: "Enter 6-digit OTP",
+            value: state.phoneOtp,
+            onInput: (e) => { state.phoneOtp = e.target.value; },
+            onKeydown: (e) => { if (e.key === "Enter") handleVerifyOtp(); }
+          }));
+          card.appendChild(el("button", {
+            class: "primary",
+            disabled: state.authBusy,
+            onClick: handleVerifyOtp
+          }, state.authBusy ? "Verifying..." : "Verify OTP & Sign In"));
+          card.appendChild(el("button", {
+            class: "link",
+            onClick: () => { state.phoneOtpSent = false; state.phoneOtp = ""; clearRecaptcha(); render(); }
+          }, "Change number / Resend OTP"));
+        }
+      }
+
+      card.appendChild(el("div", { class: "divider" }, "or"));
+      card.appendChild(el("button", {
+        disabled: state.authBusy,
+        onClick: handleGoogleSignIn
+      }, "Continue with Google"));
+      return card;
+    }
+
+    function renderImportTab() {
+      const targetExam = state.exams.find(e => e.id === state.selectedExamId) || state.exams[0] || null;
+      const examSel = el("select", {
+        onChange: (e) => { state.selectedExamId = e.target.value; state.selectedSubBranch = ""; render(); }
+      });
+      state.exams.forEach(ex => {
+        examSel.appendChild(el("option", { value: ex.id, selected: ex.id === targetExam?.id },
+          ex.language === "Hindi" ? `${ex.shortName} (हिंदी)` : ex.shortName
+        ));
+      });
+
+      const topCard = el("div", { class: "card col" },
+        el("h3", {}, "1. Target Examination & Upload Method"),
+        el("div", { class: "grid-2" },
+          examSel,
+          (() => {
+            if (!targetExam || !Array.isArray(targetExam.subBranches) || targetExam.subBranches.length === 0) {
+              return el("div", { class: "field-note" }, "No sub-branches (direct exam)");
+            }
+            const bSel = el("select", { onChange: (e) => { state.selectedSubBranch = e.target.value; } });
+            bSel.appendChild(el("option", { value: "", selected: !state.selectedSubBranch }, "All / Common Sub-Branch"));
+            targetExam.subBranches.forEach(b => bSel.appendChild(el("option", { value: b, selected: state.selectedSubBranch === b }, b)));
+            return bSel;
+          })()
+        ),
+        el("div", { class: "row" },
+          ...[["text", "Normal Text (EN / हिंदी)"], ["json", "JSON Bulk"], ["single", "Single Question"]].map(([m, label]) =>
+            el("button", {
+              class: "small" + (state.importMode === m ? " active" : ""),
+              onClick: () => { state.importMode = m; render(); }
+            }, label)
+          )
+        )
+      );
+
+      const formCard = el("div", { class: "card col" });
+      if (!targetExam) {
+        formCard.appendChild(el("p", { class: "muted" }, "Add an exam first in the Exams tab."));
+        return el("div", { class: "col" }, topCard, formCard);
+      }
+
+      if (state.importMode === "text") {
+        const yIn = el("input", { value: "2024", placeholder: "Year" });
+        const sIn = el("input", { value: targetExam.subjects?.[0] || "General", placeholder: "Subject" });
+        const tIn = el("input", { value: "General", placeholder: "Chapter / Topic" });
+        const srcIn = el("input", { value: "Web Normal Text Paste", placeholder: "Source Reference" });
+        const txt = el("textarea", {
+          placeholder: "Q1. Question...\nA) ...\nB) ...\nC) ...\nD) ...\nAns: A\nExp: ...\n\nप्रश्न 2. ...\nA) ...\nउत्तर: B"
+        });
+        formCard.append(
+          el("h3", {}, "Normal Text Bulk Import (English & हिंदी)"),
+          el("p", { class: "muted" }, "Separate questions with a blank line. Supports Q1. / प्रश्न 1., A)-D), Ans:/उत्तर:, Exp:/व्याख्या:, Subject:/विषय:, Topic:/अध्याय:, Year:/वर्ष:."),
+          el("div", { class: "grid-2" }, yIn, sIn),
+          el("div", { class: "grid-2" }, tIn, srcIn),
+          txt,
+          el("button", {
+            class: "primary",
+            onClick: async () => {
+              try {
+                const parsed = parseNormalText(txt.value, targetExam, state.selectedSubBranch || null, Number(yIn.value) || 2024, sIn.value.trim(), tIn.value.trim(), srcIn.value.trim());
+                if (!parsed.length) return showToast("No valid questions detected.");
+                await stageQuestionList(parsed, targetExam, "TEXT", srcIn.value.trim());
+                txt.value = "";
+              } catch (e) {
+                showToast("Upload failed: " + e.message);
+              }
+            }
+          }, "Parse & Stage Normal Text")
+        );
+      } else if (state.importMode === "json") {
+        const srcIn = el("input", { value: "Official Paper JSON", placeholder: "Source Name" });
+        const jsonIn = el("textarea", {
+          class: "mono-input",
+          placeholder: '[{"year":2024,"subjectName":"Physics","topicName":"Mechanics","questionText":"...","options":["A) ...","B) ...","C) ...","D) ..."],"officialAnswer":"A","verifiedSolution":"..."}]'
+        });
+        formCard.append(
+          el("h3", {}, "JSON Array Bulk Import"),
+          srcIn,
+          jsonIn,
+          el("button", {
+            class: "primary",
+            onClick: async () => {
+              try {
+                const arr = JSON.parse(jsonIn.value);
+                if (!Array.isArray(arr) || !arr.length) throw new Error("Provide a non-empty JSON array.");
+                const mapped = arr.map((o, idx) => {
+                  const safeYear = Math.min(2035, Math.max(1950, Number(o.year) || 2024));
+                  const stem = String(o.questionText || "").trim();
+                  return {
+                    examId: targetExam.id,
+                    examShortName: (targetExam.shortName || "Exam").slice(0, 30),
+                    ...(state.selectedSubBranch ? { subBranch: state.selectedSubBranch.slice(0, 80) } : (o.subBranch ? { subBranch: String(o.subBranch).slice(0, 80) } : {})),
+                    paperId: `${targetExam.id}_${safeYear}_json`.replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 120),
+                    year: safeYear,
+                    shift: String(o.shift || "JSON Import").slice(0, 80),
+                    subjectName: String(o.subjectName || targetExam.subjects?.[0] || "General").slice(0, 100),
+                    topicName: String(o.topicName || "General").slice(0, 120),
+                    questionNumber: Math.min(500, Math.max(1, Number(o.questionNumber) || idx + 1)),
+                    questionText: stem.slice(0, 4000),
+                    normalizedText: normalizeText(stem),
+                    questionType: ["MCQ", "MSQ", "NUMERICAL", "TEXT"].includes(o.questionType) ? o.questionType : "MCQ",
+                    difficulty: ["Easy", "Medium", "Hard"].includes(o.difficulty) ? o.difficulty : "Medium",
+                    options: Array.isArray(o.options) ? o.options.slice(0, 6).map(String) : [],
+                    officialAnswer: String(o.officialAnswer || "A").slice(0, 500),
+                    verifiedSolution: String(o.verifiedSolution || "").slice(0, 5000),
+                    conceptTags: Array.isArray(o.conceptTags) ? o.conceptTags.slice(0, 15).map(String) : [String(o.topicName || "General").slice(0, 60)],
+                    importantFormulas: Array.isArray(o.importantFormulas) ? o.importantFormulas.slice(0, 15).map(String) : [],
+                    verificationStatus: "pending_review",
+                    sourceReference: (srcIn.value.trim() || "Web JSON Import").slice(0, 300),
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                  };
+                }).filter(q => q.questionText.length >= 6);
+                await stageQuestionList(mapped, targetExam, "JSON", srcIn.value.trim());
+                jsonIn.value = "";
+              } catch (e) {
+                showToast("JSON Error: " + e.message);
+              }
+            }
+          }, "Import & Deduplicate JSON")
+        );
+      } else {
+        const yIn = el("input", { value: "2024", placeholder: "Year" });
+        const sIn = el("input", { value: targetExam.subjects?.[0] || "General", placeholder: "Subject" });
+        const tIn = el("input", { value: "General", placeholder: "Chapter / Topic" });
+        const qIn = el("textarea", { placeholder: "Question statement (English or हिंदी)" });
+        const optsIn = el("textarea", { placeholder: "A) Option 1\nB) Option 2\nC) Option 3\nD) Option 4" });
+        const ansIn = el("input", { value: "A", placeholder: "Official Key (A/B/C/D or number)" });
+        const solIn = el("textarea", { placeholder: "Verified solution (optional)" });
+        formCard.append(
+          el("h3", {}, "Add Single Question"),
+          el("div", { class: "grid-2" }, yIn, sIn),
+          el("div", { class: "grid-2" }, tIn, ansIn),
+          qIn, optsIn, solIn,
+          el("button", {
+            class: "primary",
+            onClick: async () => {
+              const stem = qIn.value.trim();
+              if (stem.length < 6) return showToast("Enter at least 6 characters for question text.");
+              const opts = optsIn.value.split("\n").map(l => l.trim()).filter(Boolean).slice(0, 6);
+              const safeYear = Math.min(2035, Math.max(1950, Number(yIn.value) || 2024));
+              try {
+                await stageQuestionList([{
+                  examId: targetExam.id,
+                  examShortName: (targetExam.shortName || "Exam").slice(0, 30),
+                  ...(state.selectedSubBranch ? { subBranch: state.selectedSubBranch.slice(0, 80) } : {}),
+                  paperId: `${targetExam.id}_${safeYear}_manual`.replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 120),
+                  year: safeYear,
+                  shift: "Single Web Entry",
+                  subjectName: (sIn.value.trim() || "General").slice(0, 100),
+                  topicName: (tIn.value.trim() || "General").slice(0, 120),
+                  questionNumber: 1,
+                  questionText: stem.slice(0, 4000),
+                  normalizedText: normalizeText(stem),
+                  questionType: opts.length ? "MCQ" : "NUMERICAL",
+                  difficulty: "Medium",
+                  options: opts,
+                  officialAnswer: (ansIn.value.trim() || "A").slice(0, 500),
+                  verifiedSolution: solIn.value.trim().slice(0, 5000),
+                  conceptTags: [(tIn.value.trim() || "General").slice(0, 60)],
+                  importantFormulas: [],
+                  verificationStatus: "pending_review",
+                  sourceReference: "Admin Web Manual",
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp()
+                }], targetExam, "MANUAL", "Admin Web Manual");
+                qIn.value = ""; solIn.value = "";
+              } catch (e) {
+                showToast("Save failed: " + e.message);
+              }
+            }
+          }, "Stage Question")
+        );
+      }
+      return el("div", { class: "col" }, topCard, formCard);
+    }
+
+    function renderExamsTab() {
+      const nameIn = el("input", { placeholder: "Exam Full Name (e.g. UPPSC PCS (हिंदी))" });
+      const shortIn = el("input", { placeholder: "Short Name (e.g. UPPSC हिंदी)" });
+      const catIn = el("input", { value: "State PSC", placeholder: "Category" });
+      const langSel = el("select", {},
+        el("option", { value: "English" }, "English"),
+        el("option", { value: "Hindi" }, "Hindi (हिंदी)"),
+        el("option", { value: "Bilingual" }, "Bilingual")
+      );
+      const subjIn = el("input", { value: "General Studies, Reasoning, Mathematics", placeholder: "Subjects (comma separated)" });
+      const branchIn = el("input", { placeholder: "Sub-Branches (optional: CSE, ECE — leave blank for direct open)" });
+      const descIn = el("input", { placeholder: "Short description" });
+
+      const addCard = el("div", { class: "card col" },
+        el("h3", {}, "Add Extra Exam (English / हिंदी / Bilingual)"),
+        el("div", { class: "row" },
+          el("span", { class: "muted" }, "Hindi Presets:"),
+          el("button", { class: "soft small", onClick: () => {
+            nameIn.value = "UPPSC PCS (हिंदी माध्यम)"; shortIn.value = "UPPSC हिंदी"; catIn.value = "State PSC"; langSel.value = "Hindi";
+            subjIn.value = "सामान्य अध्ययन, भारतीय राजव्यवस्था, इतिहास, भूगोल, विज्ञान"; branchIn.value = ""; descIn.value = "उत्तर प्रदेश लोक सेवा आयोग पिछले वर्षों के प्रश्न पत्र";
+          } }, "UPPSC (हिंदी)"),
+          el("button", { class: "soft small", onClick: () => {
+            nameIn.value = "SSC GD कांस्टेबल (हिंदी)"; shortIn.value = "SSC GD हिंदी"; catIn.value = "Government"; langSel.value = "Hindi";
+            subjIn.value = "सामान्य हिंदी, गणित, तार्किक क्षमता, सामान्य ज्ञान"; branchIn.value = ""; descIn.value = "कर्मचारी चयन आयोग GD पिछले वर्षों के प्रश्न";
+          } }, "SSC GD (हिंदी)"),
+          el("button", { class: "soft small", onClick: () => {
+            nameIn.value = "रेलवे RRB NTPC (हिंदी)"; shortIn.value = "RRB हिंदी"; catIn.value = "Railways"; langSel.value = "Hindi";
+            subjIn.value = "गणित, सामान्य बुद्धिमत्ता, सामान्य जागरूकता, विज्ञान"; branchIn.value = "CBT-1, CBT-2"; descIn.value = "रेलवे भर्ती बोर्ड NTPC के पुराने प्रश्न";
+          } }, "रेलवे NTPC (हिंदी)")
+        ),
+        el("div", { class: "grid-2" }, nameIn, shortIn),
+        el("div", { class: "grid-2" }, catIn, langSel),
+        subjIn,
+        branchIn,
+        descIn,
+        el("button", {
+          class: "primary",
+          onClick: async () => {
+            if (!nameIn.value.trim()) return showToast("Enter exam name.");
+            const id = slugifyExamId(nameIn.value, shortIn.value);
+            const subjects = subjIn.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 25);
+            const subBranches = branchIn.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 25);
+            const existingExam = state.exams.find(e => e.id === id);
+            try {
+              if (existingExam) {
+                await updateDoc(doc(db, "exams", id), {
+                  name: nameIn.value.trim().slice(0, 120),
+                  shortName: (shortIn.value.trim() || nameIn.value.trim()).slice(0, 30),
+                  category: (catIn.value.trim() || "Competitive").slice(0, 60),
+                  description: descIn.value.trim().slice(0, 500),
+                  subjects: subjects.length ? subjects : ["General"],
+                  subBranches,
+                  language: langSel.value,
+                  updatedAt: serverTimestamp()
+                });
+              } else {
+                await setDoc(doc(db, "exams", id), {
+                  name: nameIn.value.trim().slice(0, 120),
+                  shortName: (shortIn.value.trim() || nameIn.value.trim()).slice(0, 30),
+                  category: (catIn.value.trim() || "Competitive").slice(0, 60),
+                  description: descIn.value.trim().slice(0, 500),
+                  active: true,
+                  subjects: subjects.length ? subjects : ["General"],
+                  subBranches,
+                  language: langSel.value,
+                  yearsAvailable: [],
+                  verifiedPaperCount: 0,
+                  verifiedQuestionCount: 0,
+                  displayOrder: Math.min(100, state.exams.length + 1),
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp()
+                });
+              }
+              showToast(`Saved exam "${shortIn.value.trim() || nameIn.value.trim()}"`);
+              nameIn.value = ""; shortIn.value = ""; branchIn.value = ""; descIn.value = "";
+            } catch (e) {
+              showToast("Save exam failed: " + e.message);
+            }
+          }
+        }, "Add Exam to Catalog")
+      );
+
+      const listCol = el("div", { class: "col" }, addCard, el("h3", {}, `Manage Existing Exams & Sub-Branches (${state.exams.length})`));
+      state.exams.forEach(ex => {
+        const branches = Array.isArray(ex.subBranches) ? ex.subBranches : [];
+        const addBrIn = el("input", { placeholder: "New sub-branch (e.g. CSE, ECE)" });
+        const chips = el("div", { class: "row" });
+        branches.forEach(b => {
+          chips.appendChild(el("span", { class: "badge" },
+            b,
+            el("button", {
+              class: "badge-remove",
+              "aria-label": `Remove sub-branch ${b}`,
+              onClick: async () => {
+                try {
+                  await updateDoc(doc(db, "exams", ex.id), { subBranches: branches.filter(x => x !== b), updatedAt: serverTimestamp() });
+                  showToast(`Removed sub-branch ${b}`);
+                } catch (e) {
+                  showToast("Error: " + e.message);
+                }
+              }
+            }, "×")
+          ));
+        });
+
+        listCol.appendChild(el("div", { class: "card col" },
+          el("div", { class: "between" },
+            el("div", { class: "row" },
+              el("strong", {}, ex.name),
+              ex.language && ex.language !== "English" ? el("span", { class: "badge amber" }, ex.language === "Hindi" ? "हिंदी" : ex.language) : null,
+              el("span", { class: "muted" }, branches.length ? `${branches.length} branches` : "Direct open")
+            ),
+            el("button", {
+              class: "danger small",
+              onClick: async () => {
+                if (!confirm(`Remove "${ex.name}" from the exam catalog?`)) return;
+                try {
+                  await deleteDoc(doc(db, "exams", ex.id));
+                  showToast(`Removed ${ex.shortName}`);
+                } catch (e) {
+                  showToast("Error: " + e.message);
+                }
+              }
+            }, "Remove Exam")
+          ),
+          branches.length ? chips : null,
+          el("div", { class: "row" },
+            el("div", { class: "flex-1" }, addBrIn),
+            el("button", {
+              class: "primary small",
+              onClick: async () => {
+                const nb = addBrIn.value.trim();
+                if (!nb) return;
+                try {
+                  await updateDoc(doc(db, "exams", ex.id), { subBranches: [...new Set([...branches, nb])].slice(0, 25), updatedAt: serverTimestamp() });
+                  addBrIn.value = "";
+                  showToast(`Added sub-branch ${nb}`);
+                } catch (e) {
+                  showToast("Error: " + e.message);
+                }
+              }
+            }, "Add Branch")
+          )
+        ));
+      });
+      return listCol;
+    }
+
+    function renderReviewTab() {
+      const counts = {};
+      ["pending_review", "verified", "draft", "rejected"].forEach(s => {
+        counts[s] = state.questions.filter(q => q.verificationStatus === s).length;
+      });
+      const filtered = state.questions.filter(q => q.verificationStatus === state.reviewFilter);
+      const wrap = el("div", { class: "col" });
+
+      wrap.appendChild(el("div", { class: "row" },
+        ...["pending_review", "verified", "draft", "rejected"].map(s =>
+          el("button", {
+            class: "small" + (state.reviewFilter === s ? " active" : ""),
+            onClick: () => { state.reviewFilter = s; render(); }
+          }, `${s} (${counts[s]})`)
+        )
+      ));
+
+      if (state.reviewFilter === "pending_review" && filtered.length) {
+        wrap.appendChild(el("button", {
+          class: "emerald",
+          onClick: async () => {
+            try {
+              const batch = writeBatch(db);
+              filtered.slice(0, 400).forEach(q => batch.update(doc(db, "questions", q.id), { verificationStatus: "verified", updatedAt: serverTimestamp() }));
+              await batch.commit();
+              showToast(`Approved ${filtered.length} question(s)!`);
+            } catch (e) {
+              showToast("Approve failed: " + e.message);
+            }
+          }
+        }, `Approve & Publish All (${filtered.length})`));
+      }
+
+      if (!filtered.length) {
+        wrap.appendChild(el("div", { class: "card" }, el("p", { class: "muted" }, `No questions in '${state.reviewFilter}'.`)));
+      } else {
+        filtered.forEach(q => {
+          wrap.appendChild(el("div", { class: "card col" },
+            el("div", { class: "between" },
+              el("span", { class: "badge" }, `${q.examShortName || ""}${q.subBranch ? " (" + q.subBranch + ")" : ""} ${q.year || ""} • ${q.subjectName || ""} • ${q.topicName || ""}`),
+              el("span", { class: "muted" }, `Key: ${q.officialAnswer || ""}`)
+            ),
+            el("p", {}, q.questionText || ""),
+            Array.isArray(q.options) && q.options.length ? el("p", { class: "muted" }, q.options.join("  |  ")) : null,
+            el("div", { class: "row" },
+              q.verificationStatus !== "verified" ? el("button", {
+                class: "emerald small",
+                onClick: () => updateDoc(doc(db, "questions", q.id), { verificationStatus: "verified", updatedAt: serverTimestamp() }).catch(e => showToast(e.message))
+              }, "Approve") : null,
+              q.verificationStatus !== "rejected" ? el("button", {
+                class: "danger small",
+                onClick: () => updateDoc(doc(db, "questions", q.id), { verificationStatus: "rejected", updatedAt: serverTimestamp() }).catch(e => showToast(e.message))
+              }, "Reject") : null
+            )
+          ));
+        });
+      }
+      return wrap;
+    }
+
+    function render() {
+      root.textContent = "";
+      if (state.showConfig) root.appendChild(renderConfigCard());
+      if (!isFirebaseConfigured(state.cfg)) return;
+
+      if (!state.user) {
+        root.appendChild(renderAuthCard());
+        return;
+      }
+
+      if (!state.adminChecked) {
+        root.appendChild(el("div", { class: "card" }, el("p", { class: "muted" }, "Verifying admin permissions...")));
+        return;
+      }
+
+      if (!state.isAdmin) {
+        const needsVerification =
+          (state.user.email || "").toLowerCase() === BOOTSTRAP_ADMIN_EMAIL && !state.user.emailVerified;
+        root.appendChild(el("div", { class: "card col" },
+          el("h3", {}, "Admin Access Required"),
+          el("p", { class: "muted" }, `Signed in as ${state.user.email || state.user.phoneNumber || state.user.uid}. Only authorized PYQora administrators can access this panel.`),
+          needsVerification ? el("div", { class: "col" },
+            el("p", { class: "muted" }, "Your admin email is not verified yet. Verify your email or sign in with Google to enable admin access."),
+            el("div", { class: "row" },
+              el("button", {
+                class: "primary small",
+                onClick: async () => {
+                  try {
+                    await sendEmailVerification(state.user);
+                    showToast("Verification email sent! Verify and reload.");
+                  } catch (e) {
+                    showToast(e.message);
+                  }
+                }
+              }, "Send Verification Email"),
+              el("button", { class: "small", onClick: handleGoogleSignIn }, "Sign in with Google")
+            )
+          ) : el("p", { class: "muted" }, `UID: ${state.user.uid} (Add this UID in Firestore admins/${state.user.uid} to grant Phone/Email admin access.)`)
+        ));
+        return;
+      }
+
+      if (state.tab === "exams") root.appendChild(renderExamsTab());
+      else if (state.tab === "review") root.appendChild(renderReviewTab());
+      else root.appendChild(renderImportTab());
+    }
+
+    initFirebaseIfReady();
+  </script>
+</body>
+</html>

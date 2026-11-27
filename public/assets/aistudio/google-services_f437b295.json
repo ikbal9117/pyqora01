@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "191512806734",
+    "project_id": "pyqora-8842c",
+    "storage_bucket": "pyqora-8842c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:191512806734:android:d9900623f0a276000e4a1f",
+        "android_client_info": {
+          "package_name": "com.pyqora"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjuSQUoRGUVi9-9nBXu_lfoeOQdqcqjJY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

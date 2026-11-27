@@ -1,0 +1,40 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Core Academic Brand Palette — PYQora ("Ink & Paper")
+val CobaltPrimary = Color(0xFF1D4ED8)
+val CobaltDark = Color(0xFF1E40AF)
+val CobaltLight = Color(0xFF60A5FA)
+val CobaltContainer = Color(0xFFEFF6FF)
+val OnCobaltContainer = Color(0xFF1E3A8A)
+
+// Neutral Academic Ink (Light)
+val SurfaceCanvasLight = Color(0xFFF8F9FB)
+val SurfaceCardLight = Color(0xFFFFFFFF)
+val SurfaceMutedLight = Color(0xFFF1F5F9)
+val OutlineSubtleLight = Color(0xFFCBD5E1)
+val OutlineHairlineLight = Color(0xFFE2E8F0)
+val TextPrimaryLight = Color(0xFF0F172A)
+val TextSecondaryLight = Color(0xFF475569)
+val TextTertiaryLight = Color(0xFF64748B)
+
+// Neutral Academic Slate (Dark)
+val SurfaceCanvasDark = Color(0xFF0B1120)
+val SurfaceCardDark = Color(0xFF111827)
+val SurfaceMutedDark = Color(0xFF1E293B)
+val OutlineSubtleDark = Color(0xFF334155)
+val OutlineHairlineDark = Color(0xFF1F2937)
+val TextPrimaryDark = Color(0xFFF8FAFC)
+val TextSecondaryDark = Color(0xFF94A3B8)
+
+// Semantic Status Colors (Restrained, High-Contrast Academic Tones)
+val VerifiedEmerald = Color(0xFF047857)
+val VerifiedEmeraldDark = Color(0xFF34D399)
+val VerifiedEmeraldContainer = Color(0xFFECFDF5)
+val WarningAmber = Color(0xFFB45309)
+val WarningAmberContainer = Color(0xFFFFFBEB)
+val ErrorCoral = Color(0xFFDC2626)
+val ErrorCoralContainer = Color(0xFFFEF2F2)
+val SlateAccent = Color(0xFF334155)
+val SlateAccentContainer = Color(0xFFF1F5F9)

@@ -1,0 +1,41 @@
+# Android & Gradle build outputs
+build/
+app/build/
+.build-outputs/
+.gradle/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Local configuration & secrets
+local.properties
+.env
+.env.local
+.env.*.local
+debug.keystore
+
+# IDE & editor files
+*.iml
+.idea/
+.vscode/
+
+# Vercel & Firebase local caches/logs
+.vercel
+.firebase/
+*-debug.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp

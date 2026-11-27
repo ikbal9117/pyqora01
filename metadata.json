@@ -1,0 +1,6 @@
+{
+  "name": "PYQora",
+  "description": "PYQora — Your AI Partner for Previous Year Questions across Indian competitive examinations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

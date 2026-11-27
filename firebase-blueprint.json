@@ -1,0 +1,373 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator user record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "email", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student profile, selected exams, entitlements, and usage limits",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "primaryExamId": { "type": "string" },
+        "selectedExamIds": { "type": "array" },
+        "targetExamDate": { "type": "string" },
+        "onboardingCompleted": { "type": "boolean" },
+        "planTier": { "type": "string", "enum": ["free", "premium"] },
+        "aiCallsToday": { "type": "integer" },
+        "lastAiResetDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "email",
+        "selectedExamIds",
+        "onboardingCompleted",
+        "planTier",
+        "aiCallsToday",
+        "lastAiResetDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Dynamic competitive examination definition",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "shortName": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "active": { "type": "boolean" },
+        "subjects": { "type": "array" },
+        "yearsAvailable": { "type": "array" },
+        "verifiedPaperCount": { "type": "integer" },
+        "verifiedQuestionCount": { "type": "integer" },
+        "displayOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "name",
+        "shortName",
+        "category",
+        "description",
+        "active",
+        "subjects",
+        "yearsAvailable",
+        "verifiedPaperCount",
+        "verifiedQuestionCount",
+        "displayOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamPaper": {
+      "title": "ExamPaper",
+      "description": "Verified historical exam paper metadata and dataset coverage",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "examShortName": { "type": "string" },
+        "year": { "type": "integer" },
+        "shift": { "type": "string" },
+        "paperCode": { "type": "string" },
+        "sourceName": { "type": "string" },
+        "licenceInfo": { "type": "string" },
+        "questionCount": { "type": "integer" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "pending_review", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "examId",
+        "examShortName",
+        "year",
+        "shift",
+        "paperCode",
+        "sourceName",
+        "licenceInfo",
+        "questionCount",
+        "verificationStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Historical Previous Year Question record with verification metadata",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "examShortName": { "type": "string" },
+        "paperId": { "type": "string" },
+        "year": { "type": "integer" },
+        "shift": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "topicName": { "type": "string" },
+        "questionNumber": { "type": "integer" },
+        "questionText": { "type": "string" },
+        "normalizedText": { "type": "string" },
+        "questionType": { "type": "string", "enum": ["MCQ", "MSQ", "NUMERICAL", "TEXT"] },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Hard"] },
+        "options": { "type": "array" },
+        "officialAnswer": { "type": "string" },
+        "verifiedSolution": { "type": "string" },
+        "conceptTags": { "type": "array" },
+        "importantFormulas": { "type": "array" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "pending_review", "draft", "rejected"] },
+        "sourceReference": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "examId",
+        "examShortName",
+        "paperId",
+        "year",
+        "shift",
+        "subjectName",
+        "topicName",
+        "questionNumber",
+        "questionText",
+        "normalizedText",
+        "questionType",
+        "difficulty",
+        "options",
+        "officialAnswer",
+        "verifiedSolution",
+        "conceptTags",
+        "importantFormulas",
+        "verificationStatus",
+        "sourceReference",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminImport": {
+      "title": "AdminImport",
+      "description": "Audit log of administrative PYQ data imports",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "sourceName": { "type": "string" },
+        "format": { "type": "string", "enum": ["JSON", "CSV", "MANUAL", "OCR_REVIEW", "SEED"] },
+        "examId": { "type": "string" },
+        "totalRecords": { "type": "integer" },
+        "importedCount": { "type": "integer" },
+        "duplicateSkippedCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed", "pending_review", "failed"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "adminUid",
+        "sourceName",
+        "format",
+        "examId",
+        "totalRecords",
+        "importedCount",
+        "duplicateSkippedCount",
+        "status",
+        "notes",
+        "createdAt"
+      ]
+    },
+    "QuestionReport": {
+      "title": "QuestionReport",
+      "description": "Student-submitted report for a question issue or key discrepancy",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "questionId": { "type": "string" },
+        "examShortName": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "userId",
+        "questionId",
+        "examShortName",
+        "reason",
+        "details",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "User attempt record for a PYQ",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string" },
+        "examId": { "type": "string" },
+        "examShortName": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "topicName": { "type": "string" },
+        "selectedAnswer": { "type": "string" },
+        "correct": { "type": "boolean" },
+        "timeTakenSeconds": { "type": "integer" },
+        "practiceMode": { "type": "string", "enum": ["viewer", "untimed", "timed", "retry"] },
+        "sessionId": { "type": "string" },
+        "attemptedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "questionId",
+        "examId",
+        "examShortName",
+        "subjectName",
+        "topicName",
+        "selectedAnswer",
+        "correct",
+        "timeTakenSeconds",
+        "practiceMode",
+        "attemptedAt"
+      ]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved PYQ bookmark owned by a student",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string" },
+        "examId": { "type": "string" },
+        "examShortName": { "type": "string" },
+        "subjectName": { "type": "string" },
+        "topicName": { "type": "string" },
+        "year": { "type": "integer" },
+        "questionSnippet": { "type": "string" },
+        "folderTag": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "questionId",
+        "examId",
+        "examShortName",
+        "subjectName",
+        "topicName",
+        "year",
+        "questionSnippet",
+        "folderTag",
+        "createdAt"
+      ]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Personal revision note attached to a PYQ or general topic",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string" },
+        "examShortName": { "type": "string" },
+        "topicName": { "type": "string" },
+        "title": { "type": "string" },
+        "noteText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["title", "noteText", "createdAt", "updatedAt"]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "Persistent AI Question Chat session",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string" },
+        "examShortName": { "type": "string" },
+        "title": { "type": "string" },
+        "questionSnapshot": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "title",
+        "lastMessagePreview",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual conversational turn in a chat session",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string" },
+        "hasImage": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["role", "content", "hasImage", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role records"
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Dynamic competitive exam catalog"
+    },
+    "/exam_papers/{paperId}": {
+      "schema": { "$ref": "#/entities/ExamPaper" },
+      "description": "Verified historical exam papers and coverage metadata"
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Master PYQ database records"
+    },
+    "/admin_imports/{importId}": {
+      "schema": { "$ref": "#/entities/AdminImport" },
+      "description": "Admin ingestion history and audit logs"
+    },
+    "/question_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/QuestionReport" },
+      "description": "Student-reported question discrepancies"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile and exam preferences"
+    },
+    "/users/{userId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Private user PYQ practice attempts"
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Private saved PYQ bookmarks"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Private student notes attached to PYQs"
+    },
+    "/users/{userId}/chat_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "Persistent AI Question Chat sessions"
+    },
+    "/users/{userId}/chat_sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Chat messages within a question discussion session"
+    }
+  }
+}
