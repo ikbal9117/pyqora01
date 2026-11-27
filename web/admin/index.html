@@ -220,6 +220,42 @@
       background: var(--emerald-soft); color: var(--emerald-on-soft); border: 1px solid var(--emerald-border);
     }
     .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 12px;
+      background: var(--subtle);
+      padding: 28px 20px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .dropzone-title { font-weight: 600; font-size: 15px; color: var(--text); }
+    .file-summary {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--subtle);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .preview-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--text);
+    }
     .hidden { display: none !important; }
     .toast {
       position: fixed; bottom: 20px; right: 20px; z-index: 50;
@@ -303,6 +339,13 @@
       selectedSubBranch: "",
       reviewFilter: "pending_review",
       showConfig: false,
+      // JSON file upload state
+      jsonFileName: "",
+      jsonFileSource: "",
+      jsonParsedItems: [],
+      jsonRawCount: 0,
+      jsonParseError: "",
+      jsonUploading: false,
       // Auth state
       authTab: "email",
       authEmail: "",
@@ -607,28 +650,106 @@
 
     async function stageQuestionList(list, exam, format, sourceName) {
       const existingNorms = new Set(state.questions.filter(q => q.examId === exam.id).map(q => q.normalizedText));
-      let imported = 0, skipped = 0;
-      const batch = writeBatch(db);
+      const toWrite = [];
+      let skipped = 0;
       for (const q of list) {
         if (existingNorms.has(q.normalizedText)) { skipped++; continue; }
         existingNorms.add(q.normalizedText);
-        batch.set(doc(collection(db, "questions")), q);
-        imported++;
+        toWrite.push(q);
       }
-      batch.set(doc(collection(db, "admin_imports")), {
-        adminUid: state.user.uid,
-        sourceName: (sourceName || format).slice(0, 200),
-        format,
-        examId: exam.id,
-        totalRecords: list.length,
-        importedCount: imported,
-        duplicateSkippedCount: skipped,
-        status: "pending_review",
-        notes: "Uploaded via PYQora Admin Web",
-        createdAt: serverTimestamp()
-      });
-      await batch.commit();
-      showToast(`Staged ${imported} question(s) for Review (${skipped} duplicates skipped).`);
+
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < toWrite.length; i += CHUNK_SIZE) {
+        const chunk = toWrite.slice(i, i + CHUNK_SIZE);
+        const batch = writeBatch(db);
+        for (const q of chunk) {
+          batch.set(doc(collection(db, "questions")), q);
+        }
+        if (i + CHUNK_SIZE >= toWrite.length) {
+          batch.set(doc(collection(db, "admin_imports")), {
+            adminUid: state.user.uid,
+            sourceName: (sourceName || format).slice(0, 200),
+            format,
+            examId: exam.id,
+            totalRecords: list.length,
+            importedCount: toWrite.length,
+            duplicateSkippedCount: skipped,
+            status: "pending_review",
+            notes: "Uploaded via PYQora Admin Web",
+            createdAt: serverTimestamp()
+          });
+        }
+        await batch.commit();
+      }
+
+      if (toWrite.length === 0) {
+        const batch = writeBatch(db);
+        batch.set(doc(collection(db, "admin_imports")), {
+          adminUid: state.user.uid,
+          sourceName: (sourceName || format).slice(0, 200),
+          format,
+          examId: exam.id,
+          totalRecords: list.length,
+          importedCount: 0,
+          duplicateSkippedCount: skipped,
+          status: "pending_review",
+          notes: "Uploaded via PYQora Admin Web (all duplicates skipped)",
+          createdAt: serverTimestamp()
+        });
+        await batch.commit();
+      }
+
+      showToast(`Staged ${toWrite.length} question(s) for Review (${skipped} duplicates skipped).`);
+    }
+
+    function extractJsonQuestionArray(parsed) {
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === "object") {
+        if (Array.isArray(parsed.questions)) return parsed.questions;
+        if (Array.isArray(parsed.data)) return parsed.data;
+        if (Array.isArray(parsed.items)) return parsed.items;
+      }
+      throw new Error('JSON file must contain an array ([...]) or an object with a "questions" array.');
+    }
+
+    function downloadSampleJson(targetExam) {
+      const sample = [
+        {
+          year: 2024,
+          shift: "Shift 1",
+          subjectName: targetExam?.subjects?.[0] || "Physics",
+          topicName: "Electrostatics",
+          questionNumber: 1,
+          questionText: "Two point charges +q and -q are separated by distance d. What is the electric potential at the midpoint?",
+          questionType: "MCQ",
+          difficulty: "Easy",
+          options: ["A) Zero", "B) kq/d", "C) 2kq/d", "D) -kq/d"],
+          officialAnswer: "A",
+          verifiedSolution: "Potentials due to +q and -q at the midpoint are equal in magnitude and opposite in sign, so their sum is zero."
+        },
+        {
+          year: 2023,
+          shift: "Shift 2",
+          subjectName: targetExam?.subjects?.[1] || targetExam?.subjects?.[0] || "General",
+          topicName: "General",
+          questionNumber: 2,
+          questionText: "भारत का संविधान किस तिथि को पूर्ण रूप से लागू हुआ था?",
+          questionType: "MCQ",
+          difficulty: "Easy",
+          options: ["A) 15 अगस्त 1947", "B) 26 नवम्बर 1949", "C) 26 जनवरी 1950", "D) 2 अक्टूबर 1950"],
+          officialAnswer: "C",
+          verifiedSolution: "भारत का संविधान 26 जनवरी 1950 को पूर्ण रूप से लागू हुआ।"
+        }
+      ];
+      const blob = new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "pyqora_sample_questions.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
     }
 
     function renderConfigCard() {
@@ -777,7 +898,7 @@
           })()
         ),
         el("div", { class: "row" },
-          ...[["text", "Normal Text (EN / हिंदी)"], ["json", "JSON Bulk"], ["single", "Single Question"]].map(([m, label]) =>
+          ...[["text", "Normal Text (EN / हिंदी)"], ["json", "JSON File Upload"], ["single", "Single Question"]].map(([m, label]) =>
             el("button", {
               class: "small" + (state.importMode === m ? " active" : ""),
               onClick: () => { state.importMode = m; render(); }
@@ -821,56 +942,179 @@
           }, "Parse & Stage Normal Text")
         );
       } else if (state.importMode === "json") {
-        const srcIn = el("input", { value: "Official Paper JSON", placeholder: "Source Name" });
-        const jsonIn = el("textarea", {
-          class: "mono-input",
-          placeholder: '[{"year":2024,"subjectName":"Physics","topicName":"Mechanics","questionText":"...","options":["A) ...","B) ...","C) ...","D) ..."],"officialAnswer":"A","verifiedSolution":"..."}]'
+        const srcIn = el("input", {
+          value: state.jsonFileSource || "Official Paper JSON",
+          placeholder: "Source Name (auto-filled from file name)",
+          onInput: (e) => { state.jsonFileSource = e.target.value; }
         });
+
+        const handleJsonFile = async (file) => {
+          if (!file) return;
+          state.jsonParseError = "";
+          state.jsonFileName = file.name;
+          if (!state.jsonFileSource || state.jsonFileSource === "Official Paper JSON") {
+            state.jsonFileSource = file.name.replace(/\.json$/i, "");
+          }
+          try {
+            const rawText = await file.text();
+            const parsed = JSON.parse(rawText);
+            const arr = extractJsonQuestionArray(parsed);
+            if (!arr.length) throw new Error("The selected JSON file contains 0 questions.");
+            state.jsonRawCount = arr.length;
+            state.jsonParsedItems = arr.filter(o => o && typeof o === "object" && String(o.questionText || o.question || "").trim().length >= 6);
+            if (!state.jsonParsedItems.length) {
+              throw new Error('No valid questions found. Each object needs a "questionText" (or "question") field with at least 6 characters.');
+            }
+          } catch (e) {
+            state.jsonParsedItems = [];
+            state.jsonRawCount = 0;
+            state.jsonParseError = e.message || "Invalid JSON file.";
+          }
+          render();
+        };
+
+        const fileInput = el("input", {
+          type: "file",
+          accept: ".json,application/json",
+          class: "hidden",
+          onChange: (e) => {
+            const f = e.target.files?.[0];
+            if (f) handleJsonFile(f);
+            e.target.value = "";
+          }
+        });
+
+        const dropzone = el("div", {
+          class: "dropzone",
+          role: "button",
+          tabindex: "0",
+          onClick: () => fileInput.click(),
+          onKeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } },
+          onDragover: (e) => { e.preventDefault(); dropzone.classList.add("dragover"); },
+          onDragleave: () => dropzone.classList.remove("dragover"),
+          onDrop: (e) => {
+            e.preventDefault();
+            dropzone.classList.remove("dragover");
+            const f = e.dataTransfer?.files?.[0];
+            if (f) handleJsonFile(f);
+          }
+        },
+          el("div", { class: "dropzone-title" }, state.jsonFileName ? `Selected: ${state.jsonFileName}` : "Drop a .json file here or click to browse"),
+          el("p", { class: "muted" }, "Accepts a full .json file with a top-level array [...] or { \"questions\": [...] } — supports large papers automatically.")
+        );
+
         formCard.append(
-          el("h3", {}, "JSON Array Bulk Import"),
+          el("div", { class: "between" },
+            el("h3", {}, "Full JSON File Upload"),
+            el("button", {
+              class: "soft small",
+              type: "button",
+              onClick: () => downloadSampleJson(targetExam)
+            }, "Download Sample .json")
+          ),
           srcIn,
-          jsonIn,
+          fileInput,
+          dropzone
+        );
+
+        if (state.jsonParseError) {
+          formCard.appendChild(el("div", { class: "error-box" }, state.jsonParseError));
+        }
+
+        if (state.jsonParsedItems.length > 0) {
+          const previewBox = el("div", { class: "file-summary" },
+            el("div", { class: "between" },
+              el("div", { class: "row" },
+                el("span", { class: "badge" }, `${state.jsonParsedItems.length} valid question(s)`),
+                state.jsonRawCount > state.jsonParsedItems.length
+                  ? el("span", { class: "muted" }, `(${state.jsonRawCount - state.jsonParsedItems.length} skipped — missing text)`)
+                  : null
+              ),
+              el("button", {
+                class: "small",
+                type: "button",
+                onClick: () => {
+                  state.jsonFileName = "";
+                  state.jsonFileSource = "";
+                  state.jsonParsedItems = [];
+                  state.jsonRawCount = 0;
+                  state.jsonParseError = "";
+                  render();
+                }
+              }, "Clear File")
+            )
+          );
+          state.jsonParsedItems.slice(0, 3).forEach((o, i) => {
+            const stem = String(o.questionText || o.question || "").trim();
+            const subj = String(o.subjectName || o.subject || targetExam.subjects?.[0] || "General");
+            const yr = Number(o.year) || 2024;
+            previewBox.appendChild(el("div", { class: "preview-item" },
+              `${i + 1}. [${yr} • ${subj}] ${stem.slice(0, 140)}${stem.length > 140 ? "…" : ""}`
+            ));
+          });
+          if (state.jsonParsedItems.length > 3) {
+            previewBox.appendChild(el("div", { class: "muted" }, `+ ${state.jsonParsedItems.length - 3} more question(s) ready to upload`));
+          }
+          formCard.appendChild(previewBox);
+        }
+
+        formCard.appendChild(
           el("button", {
             class: "primary",
+            disabled: state.jsonUploading || state.jsonParsedItems.length === 0,
             onClick: async () => {
+              state.jsonUploading = true;
+              render();
               try {
-                const arr = JSON.parse(jsonIn.value);
-                if (!Array.isArray(arr) || !arr.length) throw new Error("Provide a non-empty JSON array.");
-                const mapped = arr.map((o, idx) => {
+                const mapped = state.jsonParsedItems.map((o, idx) => {
                   const safeYear = Math.min(2035, Math.max(1950, Number(o.year) || 2024));
-                  const stem = String(o.questionText || "").trim();
+                  const stem = String(o.questionText || o.question || "").trim();
+                  const opts = Array.isArray(o.options) ? o.options.slice(0, 6).map(String) : [];
+                  const subj = String(o.subjectName || o.subject || targetExam.subjects?.[0] || "General").slice(0, 100);
+                  const topic = String(o.topicName || o.topic || "General").slice(0, 120);
+                  const ans = String(o.officialAnswer || o.answer || "A").slice(0, 500);
+                  const sol = String(o.verifiedSolution || o.explanation || o.solution || "").slice(0, 5000);
                   return {
                     examId: targetExam.id,
                     examShortName: (targetExam.shortName || "Exam").slice(0, 30),
                     ...(state.selectedSubBranch ? { subBranch: state.selectedSubBranch.slice(0, 80) } : (o.subBranch ? { subBranch: String(o.subBranch).slice(0, 80) } : {})),
                     paperId: `${targetExam.id}_${safeYear}_json`.replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 120),
                     year: safeYear,
-                    shift: String(o.shift || "JSON Import").slice(0, 80),
-                    subjectName: String(o.subjectName || targetExam.subjects?.[0] || "General").slice(0, 100),
-                    topicName: String(o.topicName || "General").slice(0, 120),
+                    shift: String(o.shift || "JSON File Import").slice(0, 80),
+                    subjectName: subj,
+                    topicName: topic,
                     questionNumber: Math.min(500, Math.max(1, Number(o.questionNumber) || idx + 1)),
                     questionText: stem.slice(0, 4000),
                     normalizedText: normalizeText(stem),
-                    questionType: ["MCQ", "MSQ", "NUMERICAL", "TEXT"].includes(o.questionType) ? o.questionType : "MCQ",
+                    questionType: ["MCQ", "MSQ", "NUMERICAL", "TEXT"].includes(o.questionType) ? o.questionType : (opts.length ? "MCQ" : "NUMERICAL"),
                     difficulty: ["Easy", "Medium", "Hard"].includes(o.difficulty) ? o.difficulty : "Medium",
-                    options: Array.isArray(o.options) ? o.options.slice(0, 6).map(String) : [],
-                    officialAnswer: String(o.officialAnswer || "A").slice(0, 500),
-                    verifiedSolution: String(o.verifiedSolution || "").slice(0, 5000),
-                    conceptTags: Array.isArray(o.conceptTags) ? o.conceptTags.slice(0, 15).map(String) : [String(o.topicName || "General").slice(0, 60)],
+                    options: opts,
+                    officialAnswer: ans,
+                    verifiedSolution: sol,
+                    conceptTags: Array.isArray(o.conceptTags) ? o.conceptTags.slice(0, 15).map(String) : [topic.slice(0, 60)],
                     importantFormulas: Array.isArray(o.importantFormulas) ? o.importantFormulas.slice(0, 15).map(String) : [],
                     verificationStatus: "pending_review",
-                    sourceReference: (srcIn.value.trim() || "Web JSON Import").slice(0, 300),
+                    sourceReference: (state.jsonFileSource.trim() || state.jsonFileName || "Web JSON File Import").slice(0, 300),
                     createdAt: serverTimestamp(),
                     updatedAt: serverTimestamp()
                   };
-                }).filter(q => q.questionText.length >= 6);
-                await stageQuestionList(mapped, targetExam, "JSON", srcIn.value.trim());
-                jsonIn.value = "";
+                });
+                await stageQuestionList(mapped, targetExam, "JSON", state.jsonFileSource.trim() || state.jsonFileName || "JSON File Import");
+                state.jsonFileName = "";
+                state.jsonFileSource = "";
+                state.jsonParsedItems = [];
+                state.jsonRawCount = 0;
+                state.jsonParseError = "";
               } catch (e) {
-                showToast("JSON Error: " + e.message);
+                showToast("JSON Upload Error: " + e.message);
+              } finally {
+                state.jsonUploading = false;
+                render();
               }
             }
-          }, "Import & Deduplicate JSON")
+          }, state.jsonUploading
+            ? "Uploading JSON File..."
+            : (state.jsonParsedItems.length > 0 ? `Upload & Stage ${state.jsonParsedItems.length} Question(s)` : "Select a .json File to Upload"))
         );
       } else {
         const yIn = el("input", { value: "2024", placeholder: "Year" });

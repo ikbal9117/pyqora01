@@ -81,6 +81,9 @@ import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.LocalPyqColors
 import com.example.ui.theme.VerifiedEmerald
 import com.example.ui.theme.WarningAmber
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -169,12 +172,63 @@ D) 2 अक्टूबर 1950
         }
     }
 
-    // Bulk JSON Import state
+    // Full JSON File Upload state
     var importSource by rememberSaveable { mutableStateOf("Official Exam Paper JSON") }
-    var jsonPayload by rememberSaveable {
-        mutableStateOf(
-            """[{"year":2024,"shift":"Shift 1","subjectName":"Physics","topicName":"Electrostatics","questionText":"Sample verified PYQ text for review queue.","questionType":"MCQ","difficulty":"Medium","options":["A) Option 1","B) Option 2","C) Option 3","D) Option 4"],"officialAnswer":"A","verifiedSolution":"Official verified step-by-step reasoning."}]"""
-        )
+    var selectedJsonFileName by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedJsonContent by remember { mutableStateOf<String?>(null) }
+    var selectedJsonQuestionCount by rememberSaveable { mutableIntStateOf(0) }
+    var jsonFileError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val jsonFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val fileName = resolveFileName(context, uri) ?: "questions.json"
+            selectedJsonFileName = fileName
+            jsonFileError = null
+            try {
+                val raw = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()
+                    ?.use { it.readText() }
+                    .orEmpty()
+                if (raw.isBlank()) {
+                    selectedJsonContent = null
+                    selectedJsonQuestionCount = 0
+                    jsonFileError = "The selected JSON file is empty."
+                } else {
+                    val root = JSONTokener(raw.trim()).nextValue()
+                    val arr = when (root) {
+                        is JSONArray -> root
+                        is JSONObject -> root.optJSONArray("questions")
+                            ?: root.optJSONArray("data")
+                            ?: root.optJSONArray("items")
+                            ?: throw IllegalArgumentException("JSON object must contain a \"questions\" array.")
+                        else -> throw IllegalArgumentException("JSON file must contain an array [...] or {\"questions\": [...]}.")
+                    }
+                    var validCount = 0
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val stem = obj.optString("questionText", obj.optString("question", "")).trim()
+                        if (stem.length >= 6) validCount++
+                    }
+                    if (validCount == 0) {
+                        selectedJsonContent = null
+                        selectedJsonQuestionCount = 0
+                        jsonFileError = "No valid questions found in this JSON file."
+                    } else {
+                        selectedJsonContent = raw
+                        selectedJsonQuestionCount = validCount
+                        if (importSource == "Official Exam Paper JSON" || importSource.isBlank()) {
+                            importSource = fileName.removeSuffix(".json").removeSuffix(".JSON")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                selectedJsonContent = null
+                selectedJsonQuestionCount = 0
+                jsonFileError = e.localizedMessage ?: "Could not parse the selected JSON file."
+            }
+        }
     }
 
     // Manual Single Question state
@@ -461,7 +515,7 @@ D) 2 अक्टूबर 1950
                             )
                             Spacer(Modifier.height(6.dp))
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("Normal Text", "JSON", "PDF Auto-Extract", "Single Question").forEachIndexed { idx, label ->
+                                listOf("Normal Text", "JSON File", "PDF Auto-Extract", "Single Question").forEachIndexed { idx, label ->
                                     item(key = idx) {
                                         FilterChip(
                                             selected = importMode == idx,
@@ -579,54 +633,133 @@ D) 2 अक्टूबर 1950
                                 }
                             }
 
-                            // MODE 1: JSON BULK IMPORTER
+                            // MODE 1: FULL JSON FILE UPLOADER
                             1 -> {
                                 item {
                                     Card(
-                                        shape = RoundedCornerShape(18.dp),
+                                        shape = RoundedCornerShape(16.dp),
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             Text(
-                                                text = "Bulk JSON Importer",
+                                                text = "Full JSON File Upload",
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
+                                            Text(
+                                                text = "Select a .json file containing an array of questions ([...]) or a {\"questions\": [...]} object. Supports large files and automatic deduplication.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             OutlinedTextField(
                                                 value = importSource,
                                                 onValueChange = { importSource = it },
-                                                label = { Text("Source Document / Provenance") },
+                                                label = { Text("Source Document / Paper Name") },
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
-                                            OutlinedTextField(
-                                                value = jsonPayload,
-                                                onValueChange = { jsonPayload = it },
-                                                label = { Text("JSON Array of Questions") },
-                                                minLines = 5,
-                                                maxLines = 10,
+
+                                            OutlinedButton(
+                                                onClick = {
+                                                    jsonFilePickerLauncher.launch(
+                                                        arrayOf("application/json", "text/plain", "*/*")
+                                                    )
+                                                },
+                                                enabled = !isBusy,
+                                                shape = RoundedCornerShape(12.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .testTag("admin_json_input")
-                                            )
+                                                    .height(50.dp)
+                                                    .testTag("admin_select_json_file_button")
+                                            ) {
+                                                Icon(Icons.Rounded.Dataset, contentDescription = null)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = if (selectedJsonFileName != null) "Choose Another .json File" else "Select .json File from Device",
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+
+                                            if (!jsonFileError.isNullOrBlank()) {
+                                                Surface(
+                                                    color = pyqColors.coralContainer,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    border = BorderStroke(1.dp, pyqColors.coralAccent.copy(alpha = 0.35f)),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Text(
+                                                        text = jsonFileError!!,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = pyqColors.onCoralContainer,
+                                                        modifier = Modifier.padding(12.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            if (selectedJsonContent != null && selectedJsonQuestionCount > 0) {
+                                                Surface(
+                                                    color = pyqColors.emeraldContainer,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    border = BorderStroke(1.dp, pyqColors.emeraldAccent.copy(alpha = 0.35f)),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = selectedJsonFileName ?: "questions.json",
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = pyqColors.onEmeraldContainer
+                                                            )
+                                                            Text(
+                                                                text = "$selectedJsonQuestionCount valid question(s) ready to upload",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = pyqColors.onEmeraldContainer
+                                                            )
+                                                        }
+                                                        TextButton(
+                                                            onClick = {
+                                                                selectedJsonFileName = null
+                                                                selectedJsonContent = null
+                                                                selectedJsonQuestionCount = 0
+                                                                jsonFileError = null
+                                                            }
+                                                        ) {
+                                                            Text("Clear")
+                                                        }
+                                                    }
+                                                }
+                                            }
+
                                             Button(
                                                 onClick = {
-                                                    if (targetExam != null) {
+                                                    val payload = selectedJsonContent
+                                                    if (targetExam != null && !payload.isNullOrBlank()) {
                                                         onBulkImportJson(
                                                             targetExam,
                                                             selectedSubBranch.takeIf { it.isNotBlank() },
-                                                            jsonPayload,
-                                                            importSource
+                                                            payload,
+                                                            importSource.ifBlank { selectedJsonFileName ?: "JSON File Import" }
                                                         )
+                                                        selectedJsonFileName = null
+                                                        selectedJsonContent = null
+                                                        selectedJsonQuestionCount = 0
                                                     }
                                                 },
-                                                enabled = targetExam != null && !isBusy,
+                                                enabled = targetExam != null && selectedJsonContent != null && selectedJsonQuestionCount > 0 && !isBusy,
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = MaterialTheme.colorScheme.primary,
                                                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -637,9 +770,16 @@ D) 2 अक्टूबर 1950
                                                     .height(50.dp)
                                                     .testTag("admin_import_json_button")
                                             ) {
-                                                Icon(Icons.Rounded.CloudUpload, contentDescription = "Import JSON")
+                                                Icon(Icons.Rounded.CloudUpload, contentDescription = "Upload JSON file")
                                                 Spacer(Modifier.width(8.dp))
-                                                Text("Import & Deduplicate JSON", fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = if (selectedJsonQuestionCount > 0) {
+                                                        "Upload & Stage $selectedJsonQuestionCount Question(s)"
+                                                    } else {
+                                                        "Select a .json File to Upload"
+                                                    },
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
                                         }
                                     }

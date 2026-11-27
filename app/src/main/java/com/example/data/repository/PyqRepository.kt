@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -972,73 +974,110 @@ class PyqRepository(
     ): Result<String> {
         val uid = requireUserId()
         return try {
-            val array = JSONArray(jsonPayload.trim())
-            val existingFingerprints = existingQuestions.map { it.normalizedText }.toSet()
-            var imported = 0
-            var duplicates = 0
-            val batch = db.batch()
+            val trimmed = jsonPayload.trim()
+            val parsedRoot = JSONTokener(trimmed).nextValue()
+            val array = when (parsedRoot) {
+                is JSONArray -> parsedRoot
+                is JSONObject -> parsedRoot.optJSONArray("questions")
+                    ?: parsedRoot.optJSONArray("data")
+                    ?: parsedRoot.optJSONArray("items")
+                    ?: throw IllegalArgumentException("JSON object must contain a \"questions\" array.")
+                else -> throw IllegalArgumentException("JSON file must contain an array of questions or a {\"questions\": [...]} object.")
+            }
 
-            for (i in 0 until array.length().coerceAtMost(100)) {
-                val obj = array.getJSONObject(i)
-                val text = obj.optString("questionText", "").trim()
-                if (text.length < 5) continue
+            val seenFingerprints = existingQuestions.map { it.normalizedText }.toMutableSet()
+            val toWrite = mutableListOf<Question>()
+            var duplicates = 0
+
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val text = obj.optString("questionText", obj.optString("question", "")).trim()
+                if (text.length < 6) continue
                 val norm = PyqMatcher.normalizeText(text)
-                if (norm in existingFingerprints) {
+                if (norm in seenFingerprints) {
                     duplicates++
                     continue
                 }
+                seenFingerprints.add(norm)
                 val optionsArr = obj.optJSONArray("options")
                 val options = if (optionsArr != null) {
-                    (0 until optionsArr.length()).map { optionsArr.getString(it) }.take(6)
+                    (0 until optionsArr.length()).mapNotNull { idx ->
+                        optionsArr.optString(idx, "").trim().takeIf { it.isNotEmpty() }
+                    }.take(6)
                 } else emptyList()
                 val branchFromJson = obj.optString("subBranch", "").trim().takeIf { it.isNotEmpty() }
                     ?: subBranch?.trim()?.takeIf { it.isNotEmpty() }
+                val subjectName = obj.optString("subjectName", obj.optString("subject", exam.subjects.firstOrNull() ?: "General"))
+                    .trim().ifBlank { "General" }.take(100)
+                val topicName = obj.optString("topicName", obj.optString("topic", "General"))
+                    .trim().ifBlank { "General" }.take(120)
+                val officialAnswer = obj.optString("officialAnswer", obj.optString("answer", "A"))
+                    .trim().ifBlank { "A" }.take(500)
+                val verifiedSolution = obj.optString(
+                    "verifiedSolution",
+                    obj.optString("explanation", obj.optString("solution", ""))
+                ).trim().take(5000)
+                val defaultType = if (options.isEmpty()) "NUMERICAL" else "MCQ"
 
-                val q = Question(
-                    examId = exam.id,
-                    examShortName = exam.shortName,
-                    paperId = "${exam.id}_${obj.optInt("year", 2024)}_import",
-                    year = obj.optInt("year", 2024).coerceIn(1950, 2035),
-                    shift = obj.optString("shift", "Imported Paper").take(80),
-                    subBranch = branchFromJson?.take(80),
-                    subjectName = obj.optString("subjectName", exam.subjects.firstOrNull() ?: "General").take(100),
-                    topicName = obj.optString("topicName", "General").take(120),
-                    questionNumber = obj.optInt("questionNumber", i + 1).coerceIn(1, 500),
-                    questionText = text.take(4000),
-                    normalizedText = norm.take(4000),
-                    questionType = obj.optString("questionType", "MCQ").takeIf { it in listOf("MCQ", "MSQ", "NUMERICAL", "TEXT") } ?: "MCQ",
-                    difficulty = obj.optString("difficulty", "Medium").takeIf { it in listOf("Easy", "Medium", "Hard") } ?: "Medium",
-                    options = options,
-                    officialAnswer = obj.optString("officialAnswer", "A").take(500),
-                    verifiedSolution = obj.optString("verifiedSolution", "").take(5000),
-                    conceptTags = listOf(obj.optString("topicName", "General")),
-                    importantFormulas = emptyList(),
-                    verificationStatus = "pending_review",
-                    sourceReference = sourceName.ifBlank { "Admin JSON Import" }.take(300)
+                toWrite.add(
+                    Question(
+                        examId = exam.id,
+                        examShortName = exam.shortName,
+                        paperId = "${exam.id}_${obj.optInt("year", 2024).coerceIn(1950, 2035)}_import",
+                        year = obj.optInt("year", 2024).coerceIn(1950, 2035),
+                        shift = obj.optString("shift", "JSON File Import").take(80),
+                        subBranch = branchFromJson?.take(80),
+                        subjectName = subjectName,
+                        topicName = topicName,
+                        questionNumber = obj.optInt("questionNumber", i + 1).coerceIn(1, 500),
+                        questionText = text.take(4000),
+                        normalizedText = norm.take(4000),
+                        questionType = obj.optString("questionType", defaultType)
+                            .takeIf { it in listOf("MCQ", "MSQ", "NUMERICAL", "TEXT") } ?: defaultType,
+                        difficulty = obj.optString("difficulty", "Medium")
+                            .takeIf { it in listOf("Easy", "Medium", "Hard") } ?: "Medium",
+                        options = options,
+                        officialAnswer = officialAnswer,
+                        verifiedSolution = verifiedSolution,
+                        conceptTags = listOf(topicName.take(60)),
+                        importantFormulas = emptyList(),
+                        verificationStatus = "pending_review",
+                        sourceReference = sourceName.ifBlank { "Admin JSON File Import" }.take(300)
+                    )
                 )
-                val ref = db.collection("questions").document()
-                batch.set(ref, questionToCreateMap(q))
-                imported++
             }
 
-            val importRef = db.collection("admin_imports").document()
-            batch.set(
-                importRef,
-                mapOf(
-                    "adminUid" to uid,
-                    "sourceName" to sourceName.ifBlank { "JSON Bulk Import" }.take(200),
-                    "format" to "JSON",
-                    "examId" to exam.id,
-                    "totalRecords" to array.length(),
-                    "importedCount" to imported,
-                    "duplicateSkippedCount" to duplicates,
-                    "status" to "pending_review",
-                    "notes" to "Staged $imported record(s) for admin verification; skipped $duplicates duplicate(s).",
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
+            val importAuditMap = mapOf(
+                "adminUid" to uid,
+                "sourceName" to sourceName.ifBlank { "JSON File Import" }.take(200),
+                "format" to "JSON",
+                "examId" to exam.id,
+                "totalRecords" to array.length(),
+                "importedCount" to toWrite.size,
+                "duplicateSkippedCount" to duplicates,
+                "status" to "pending_review",
+                "notes" to "Staged ${toWrite.size} record(s) from JSON file; skipped $duplicates duplicate(s).",
+                "createdAt" to FieldValue.serverTimestamp()
             )
-            batch.commit().await()
-            Result.success("Staged $imported question(s) in Review Queue ($duplicates duplicate(s) skipped).")
+
+            if (toWrite.isEmpty()) {
+                val batch = db.batch()
+                batch.set(db.collection("admin_imports").document(), importAuditMap)
+                batch.commit().await()
+            } else {
+                val chunks = toWrite.chunked(400)
+                chunks.forEachIndexed { chunkIdx, chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { q ->
+                        batch.set(db.collection("questions").document(), questionToCreateMap(q))
+                    }
+                    if (chunkIdx == chunks.lastIndex) {
+                        batch.set(db.collection("admin_imports").document(), importAuditMap)
+                    }
+                    batch.commit().await()
+                }
+            }
+            Result.success("Staged ${toWrite.size} question(s) in Review Queue ($duplicates duplicate(s) skipped).")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
