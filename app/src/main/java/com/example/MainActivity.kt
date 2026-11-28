@@ -1,9 +1,13 @@
 package com.example
 
+import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -33,6 +37,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -101,16 +106,52 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         enableEdgeToEdge()
 
+        val prefs = getSharedPreferences("pyqora_prefs", Context.MODE_PRIVATE)
+
         setContent {
-            PyqCopilotTheme {
-                PyqCopilotRoot()
+            val systemDark = isSystemInDarkTheme()
+            var savedThemeMode by remember { mutableStateOf(prefs.getString("theme_mode", null)) }
+            val isDarkTheme = when (savedThemeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> systemDark
+            }
+
+            DisposableEffect(isDarkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
+                onDispose {}
+            }
+
+            PyqCopilotTheme(darkTheme = isDarkTheme) {
+                PyqCopilotRoot(
+                    isDarkTheme = isDarkTheme,
+                    onSetDarkTheme = { dark ->
+                        val mode = if (dark) "dark" else "light"
+                        savedThemeMode = mode
+                        prefs.edit().putString("theme_mode", mode).apply()
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PyqCopilotRoot() {
+private fun PyqCopilotRoot(
+    isDarkTheme: Boolean,
+    onSetDarkTheme: (Boolean) -> Unit
+) {
     val authFlow = remember { Firebase.auth.authStateFlow() }
     val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
@@ -136,14 +177,22 @@ private fun PyqCopilotRoot() {
                         }
                     }
                 )
-                AuthenticatedPyqShell(viewModel = vm)
+                AuthenticatedPyqShell(
+                    viewModel = vm,
+                    isDarkTheme = isDarkTheme,
+                    onSetDarkTheme = onSetDarkTheme
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
+private fun AuthenticatedPyqShell(
+    viewModel: PyqAppViewModel,
+    isDarkTheme: Boolean,
+    onSetDarkTheme: (Boolean) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -259,6 +308,7 @@ private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
                                     selected = currentTabIndex == idx,
                                     onClick = {
                                         if (idx == MainTab.PROFILE.ordinal) profileInitialSubTab = 0
+                                        if (idx == MainTab.EXPLORE.ordinal) exploreInitialSubject = null
                                         currentTabIndex = idx
                                     },
                                     icon = { Icon(tab.icon, contentDescription = tab.label) },
@@ -283,6 +333,7 @@ private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
                                 selected = currentTabIndex == idx,
                                 onClick = {
                                     if (idx == MainTab.PROFILE.ordinal) profileInitialSubTab = 0
+                                    if (idx == MainTab.EXPLORE.ordinal) exploreInitialSubject = null
                                     currentTabIndex = idx
                                 },
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
@@ -379,9 +430,12 @@ private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
                                 onBulkImportNormalText = viewModel::adminBulkImportNormalText,
                                 onSaveCustomExam = viewModel::adminSaveCustomExam,
                                 onUpdateExamSubBranches = viewModel::adminUpdateExamSubBranches,
+                                onUpdateExamSubjects = viewModel::adminUpdateExamSubjects,
+                                onUpdateExamSubjectChapters = viewModel::adminUpdateExamSubjectChapters,
                                 onDeleteExam = viewModel::adminDeleteExam,
                                 onSetVerificationStatus = viewModel::adminSetVerificationStatus,
                                 onApproveAllPending = viewModel::adminApproveAllPending,
+                                onDeleteQuestionsBulk = viewModel::adminDeleteQuestionsBulk,
                                 onResolveReport = viewModel::adminResolveReport,
                                 onBack = { overlay = OverlayRoute.None }
                             )
@@ -427,6 +481,21 @@ private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
                                             currentTabIndex = MainTab.PROFILE.ordinal
                                         },
                                         onChangeExam = { overlay = OverlayRoute.EditExams },
+                                        onSelectExamDirectly = { examId, branch ->
+                                            viewModel.saveExamOnboarding(
+                                                primaryExamId = examId,
+                                                primarySubBranch = branch,
+                                                selectedExamIds = listOf(examId),
+                                                targetDate = profile?.targetExamDate
+                                            ) {
+                                                exploreInitialSubject = null
+                                            }
+                                        },
+                                        onBrowseAllExams = {
+                                            viewModel.clearExamSelection {
+                                                exploreInitialSubject = null
+                                            }
+                                        },
                                         onOpenQuestion = openQuestionViewer,
                                         onOpenAdminConsole = { overlay = OverlayRoute.AdminConsole }
                                     )
@@ -441,6 +510,21 @@ private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
                                         activeSubBranch = profile?.primarySubBranch,
                                         initialSubjectFilter = exploreInitialSubject,
                                         onChangeExam = { overlay = OverlayRoute.EditExams },
+                                        onSelectExamDirectly = { examId, branch ->
+                                            viewModel.saveExamOnboarding(
+                                                primaryExamId = examId,
+                                                primarySubBranch = branch,
+                                                selectedExamIds = listOf(examId),
+                                                targetDate = profile?.targetExamDate
+                                            ) {
+                                                exploreInitialSubject = null
+                                            }
+                                        },
+                                        onBrowseAllExams = {
+                                            viewModel.clearExamSelection {
+                                                exploreInitialSubject = null
+                                            }
+                                        },
                                         onOpenQuestion = openQuestionViewer,
                                         onStartChapterPractice = { cfg ->
                                             currentTabIndex = MainTab.PRACTICE.ordinal
@@ -483,8 +567,17 @@ private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
                                         defaultSubBranch = profile?.primarySubBranch,
                                         session = practiceSession,
                                         isLoading = practiceLoading,
+                                        explanationCache = explanationCache,
+                                        isExplanationLoading = explanationLoading,
+                                        explanationError = explanationError,
                                         checkAnswerCorrect = viewModel::isAnswerCorrect,
-                                        onChangeExam = { overlay = OverlayRoute.EditExams },
+                                        onRequestAiExplanation = viewModel::requestAiExplanation,
+                                        onDiscussWithAi = { q ->
+                                            viewModel.startOrOpenChatForQuestion(q) {
+                                                aiInitialModeTab = 0
+                                                currentTabIndex = MainTab.AI_CHAT.ordinal
+                                            }
+                                        },
                                         onStartPractice = viewModel::startPracticeSession,
                                         onSelectAnswer = viewModel::selectPracticeAnswer,
                                         onNavigateIndex = viewModel::navigatePracticeIndex,
@@ -505,7 +598,19 @@ private fun AuthenticatedPyqShell(viewModel: PyqAppViewModel) {
                                         bookmarks = bookmarks,
                                         notes = notes,
                                         isAdmin = isAdmin,
+                                        isDarkTheme = isDarkTheme,
+                                        onSetDarkTheme = onSetDarkTheme,
                                         onChangeExamPreferences = { overlay = OverlayRoute.EditExams },
+                                        onSelectSubBranch = { examId, branch ->
+                                            viewModel.saveExamOnboarding(
+                                                primaryExamId = examId,
+                                                primarySubBranch = branch,
+                                                selectedExamIds = listOf(examId),
+                                                targetDate = profile?.targetExamDate
+                                            ) {
+                                                exploreInitialSubject = null
+                                            }
+                                        },
                                         onOpenIntelligence = {
                                             overlay = OverlayRoute.Intelligence(examId = profile?.primaryExamId)
                                         },

@@ -21,6 +21,7 @@ import com.example.data.model.Bookmark
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
 import com.example.data.model.Exam
+import com.example.data.model.ExamCatalogHelper
 import com.example.data.model.ExamPaper
 import com.example.data.model.IdentificationPipelineResult
 import com.example.data.model.MatchStatus
@@ -235,6 +236,8 @@ class PyqAppViewModel(
                     result.onSuccess { msg ->
                         _feedbackMessage.value = msg
                     }
+                } else {
+                    repository.syncMissingCanonicalExamsIfAdmin(currentExams)
                 }
             }
         }
@@ -251,7 +254,7 @@ class PyqAppViewModel(
     // --- ONBOARDING & PROFILE ---
 
     fun saveExamOnboarding(
-        primaryExamId: String,
+        primaryExamId: String?,
         primarySubBranch: String?,
         selectedExamIds: List<String>,
         targetDate: String?,
@@ -260,10 +263,10 @@ class PyqAppViewModel(
         viewModelScope.launch {
             repository.saveExamSelection(primaryExamId, primarySubBranch, selectedExamIds, targetDate)
                 .onSuccess {
-                    _feedbackMessage.value = if (!primarySubBranch.isNullOrBlank()) {
-                        "Saved exam & branch ($primarySubBranch)."
-                    } else {
-                        "Exam preferences saved."
+                    _feedbackMessage.value = when {
+                        primaryExamId.isNullOrBlank() -> "Exploring all exams by category."
+                        !primarySubBranch.isNullOrBlank() -> "Switched to exam & branch ($primarySubBranch)."
+                        else -> "Exam preferences updated."
                     }
                     onComplete()
                 }
@@ -271,6 +274,16 @@ class PyqAppViewModel(
                     _feedbackMessage.value = it.localizedMessage ?: "Failed to save exam preferences."
                 }
         }
+    }
+
+    fun clearExamSelection(onComplete: () -> Unit = {}) {
+        saveExamOnboarding(
+            primaryExamId = null,
+            primarySubBranch = null,
+            selectedExamIds = emptyList(),
+            targetDate = (userProfileState.value as? UiState.Success)?.data?.targetExamDate,
+            onComplete = onComplete
+        )
     }
 
     // --- QUESTION VIEWER & SIMILAR PYQs ---
@@ -655,10 +668,10 @@ class PyqAppViewModel(
                 q.subBranch.equals(config.subBranch, ignoreCase = true)
             val subjectOk = config.subjectName.equals("All subjects", ignoreCase = true) ||
                 config.subjectName.equals("All Subjects", ignoreCase = true) ||
-                q.subjectName.equals(config.subjectName, ignoreCase = true)
+                ExamCatalogHelper.subjectsMatch(q.subjectName, config.subjectName)
             val chapterOk = config.topicName.equals("All chapters", ignoreCase = true) ||
                 config.topicName.equals("All Topics", ignoreCase = true) ||
-                q.topicName.equals(config.topicName, ignoreCase = true)
+                ExamCatalogHelper.chaptersMatch(q.topicName, config.topicName)
             val yearOk = config.yearFilter == null || q.year == config.yearFilter
             val diffOk = config.difficultyFilter == "All" || q.difficulty.equals(config.difficultyFilter, ignoreCase = true)
             val typeOk = config.questionTypeFilter.equals("All types", ignoreCase = true) ||
@@ -673,7 +686,9 @@ class PyqAppViewModel(
             }
             (config.examId.isBlank() || q.examId == config.examId) &&
                 branchOk && subjectOk && chapterOk && yearOk && diffOk && typeOk && statusOk
-        }.shuffled().take(config.questionCount)
+        }.shuffled().let { list ->
+            if (config.questionCount <= 0) list else list.take(config.questionCount)
+        }
 
         if (filtered.isEmpty()) {
             _feedbackMessage.value = "No verified PYQs match those filters yet. Try broadening your selection."
@@ -684,17 +699,22 @@ class PyqAppViewModel(
 
     fun retryIncorrectPracticeQuestions() {
         val current = _practiceSession.value ?: return
-        val wrong = current.questions.filter { q ->
+        val answeredWrong = current.questions.filter { q ->
             val ans = current.answers[q.id].orEmpty()
-            !isAnswerCorrect(q, ans)
+            ans.isNotBlank() && !isAnswerCorrect(q, ans)
         }
-        if (wrong.isEmpty()) {
+        val targets = if (answeredWrong.isNotEmpty()) {
+            answeredWrong
+        } else {
+            current.questions.filter { q -> current.answers[q.id].isNullOrBlank() }
+        }
+        if (targets.isEmpty()) {
             _feedbackMessage.value = "All questions were answered correctly!"
             return
         }
         launchPracticeState(
             config = current.config.copy(timedMode = false, immediateFeedback = true),
-            questions = wrong,
+            questions = targets,
             isAiGenerated = current.isAiGeneratedPractice
         )
     }
@@ -754,8 +774,9 @@ class PyqAppViewModel(
         // Persist real PYQ attempts to Firestore (skip AI-generated practice drills from PYQ official stats)
         if (!state.isAiGeneratedPractice) {
             viewModelScope.launch {
-                val perQuestionSec = if (state.questions.isNotEmpty()) {
-                    (state.elapsedSeconds / state.questions.size).coerceAtLeast(1)
+                val attemptedCount = state.questions.count { !state.answers[it.id].isNullOrBlank() }
+                val perQuestionSec = if (attemptedCount > 0) {
+                    (state.elapsedSeconds / attemptedCount).coerceAtLeast(1)
                 } else 1
                 state.questions.forEach { q ->
                     val ans = state.answers[q.id]
@@ -872,6 +893,39 @@ class PyqAppViewModel(
             repository.updateExamSubBranches(examId, subBranches)
                 .onSuccess { _feedbackMessage.value = it }
                 .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not update sub-branches." }
+            _adminBusy.value = false
+        }
+    }
+
+    fun adminUpdateExamSubjects(exam: Exam, branch: String?, subjects: List<String>) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            repository.updateExamSubjects(exam, branch, subjects)
+                .onSuccess { _feedbackMessage.value = it }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not update subjects." }
+            _adminBusy.value = false
+        }
+    }
+
+    fun adminUpdateExamSubjectChapters(exam: Exam, subjectName: String, chapters: List<String>) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            repository.updateExamSubjectChapters(exam, subjectName, chapters)
+                .onSuccess { _feedbackMessage.value = it }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not update chapters." }
+            _adminBusy.value = false
+        }
+    }
+
+    fun adminDeleteQuestionsBulk(questionIds: List<String>) {
+        if (!_isAdmin.value || questionIds.isEmpty()) return
+        viewModelScope.launch {
+            _adminBusy.value = true
+            repository.deleteQuestionsBulk(questionIds)
+                .onSuccess { count -> _feedbackMessage.value = "Deleted $count question(s) permanently." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not delete selected questions." }
             _adminBusy.value = false
         }
     }

@@ -395,3 +395,51 @@ test("Admin can create/update/delete Hindi & sub-branch exams; user can store pr
   );
 });
 
+test("Admin can manage exam subjectChapters and bulk delete questions; students cannot", async () => {
+  const adminDb = adminContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 3000);
+
+  await assertSucceeds(
+    adminDb.collection("exams").doc("jee_main").set({
+      ...validExamPayload(now),
+      subjectChapters: {
+        Physics: ["Thermodynamics", "Optics"],
+      },
+    })
+  );
+
+  // Admin can update subjectChapters
+  await assertSucceeds(
+    adminDb.collection("exams").doc("jee_main").update({
+      subjectChapters: {
+        Physics: ["Thermodynamics", "Electrostatics"],
+        Chemistry: ["Chemical Bonding"],
+      },
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Student cannot update subjectChapters
+  await assertFails(
+    aliceDb.collection("exams").doc("jee_main").update({
+      subjectChapters: { Physics: [] },
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Seed two questions and test bulk deletion
+  await assertSucceeds(adminDb.collection("questions").doc("q_bulk_1").set(validQuestionPayload("pending_review", now)));
+  await assertSucceeds(adminDb.collection("questions").doc("q_bulk_2").set(validQuestionPayload("verified", now)));
+
+  // Student cannot delete questions
+  await assertFails(aliceDb.collection("questions").doc("q_bulk_1").delete());
+
+  // Admin can batch-delete multiple questions
+  const batch = adminDb.batch();
+  batch.delete(adminDb.collection("questions").doc("q_bulk_1"));
+  batch.delete(adminDb.collection("questions").doc("q_bulk_2"));
+  await assertSucceeds(batch.commit());
+});
+
+

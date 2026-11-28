@@ -31,15 +31,12 @@ object VerifiedCatalogSeed {
             id = "gate_cse",
             name = "GATE (Engineering)",
             shortName = "GATE",
-            category = "Postgraduate Engineering",
-            description = "Graduate Aptitude Test in Engineering — CSE, ECE, EE, ME, CE & DA",
+            category = "Engineering",
+            description = "Graduate Aptitude Test in Engineering — CSE, ECE, EEE, EE, ME, CE & DA",
             active = true,
-            subjects = listOf(
-                "Engineering Mathematics", "Discrete Mathematics", "Data Structures",
-                "Algorithms", "Operating Systems", "DBMS", "Computer Networks",
-                "Computer Organization", "Theory of Computation", "Compiler Design", "Digital Logic"
-            ),
-            subBranches = listOf("CSE", "ECE", "EE", "ME", "CE", "DA"),
+            subjects = com.example.data.model.ExamCatalogHelper.defaultGateBranchSubjects["CSE"].orEmpty(),
+            subBranches = listOf("CSE", "ECE", "EEE", "EE", "ME", "CE", "DA"),
+            branchSubjects = com.example.data.model.ExamCatalogHelper.defaultGateBranchSubjects,
             language = "English",
             yearsAvailable = listOf(2020, 2021, 2022, 2023, 2024),
             verifiedPaperCount = 5,
@@ -203,17 +200,47 @@ object VerifiedCatalogSeed {
             displayOrder = 14
         ),
         Exam(
+            id = "class_11_entrance",
+            name = "11th Class Entrance (AMU, CHS, JMI, JNV)",
+            shortName = "11th Entrance",
+            category = "11th Class Entrance",
+            description = "Class 11 school entrance exams for Science, Commerce & Arts streams",
+            active = true,
+            subjects = listOf("Physics", "Chemistry", "Mathematics", "Biology", "English", "General Knowledge"),
+            subBranches = listOf("Science (PCM/PCB)", "Commerce", "Arts / Humanities"),
+            branchSubjects = com.example.data.model.ExamCatalogHelper.defaultClass11BranchSubjects,
+            language = "Bilingual",
+            yearsAvailable = emptyList(),
+            verifiedPaperCount = 0,
+            verifiedQuestionCount = 0,
+            displayOrder = 15
+        ),
+        Exam(
+            id = "class_9_entrance",
+            name = "9th Class Entrance (JNVST, Sainik, CHS, RMS)",
+            shortName = "9th Entrance",
+            category = "9th Class Entrance",
+            description = "Navodaya JNVST, Sainik School AISSEE, BHU CHS & Rashtriya Military School Class 9",
+            active = true,
+            subjects = listOf("Mathematics", "Science", "English", "Social Science", "Hindi", "Mental Ability"),
+            language = "Bilingual",
+            yearsAvailable = emptyList(),
+            verifiedPaperCount = 0,
+            verifiedQuestionCount = 0,
+            displayOrder = 16
+        ),
+        Exam(
             id = "other_exams",
             name = "Other Competitive Exams",
             shortName = "Other",
-            category = "General Competitive",
+            category = "Other Competitive",
             description = "CLAT, NIMCET, Olympiad, and custom imported PYQ sets",
             active = true,
             subjects = listOf("General Aptitude", "Logical Reasoning", "Core Domain"),
             yearsAvailable = emptyList(),
             verifiedPaperCount = 0,
             verifiedQuestionCount = 0,
-            displayOrder = 15
+            displayOrder = 17
         )
     )
 

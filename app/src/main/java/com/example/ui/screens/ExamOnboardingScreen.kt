@@ -3,8 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,20 +24,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.MedicalServices
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -45,6 +37,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,26 +52,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Exam
+import com.example.data.model.ExamCatalogHelper
+import com.example.data.model.ExamCategoryGroup
 import com.example.data.model.UserProfile
 import com.example.data.seed.VerifiedCatalogSeed
+import com.example.ui.components.CategoryFilterStrip
+import com.example.ui.components.CategorySectionHeader
+import com.example.ui.components.GraphicalExamCard
 import com.example.ui.theme.LocalPyqColors
-import com.example.ui.theme.PyqSemanticColors
-
-private val PrimaryFeaturedExamIds = listOf("jee_main", "gate_cse", "upsc_cse", "ssc_cgl", "neet_ug")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExamOnboardingScreen(
     exams: List<Exam>,
     existingProfile: UserProfile?,
-    onSaveSelection: (primaryExamId: String, primarySubBranch: String?, selectedIds: List<String>, targetDate: String?) -> Unit,
+    onSaveSelection: (primaryExamId: String?, primarySubBranch: String?, selectedIds: List<String>, targetDate: String?) -> Unit,
     onCancel: (() -> Unit)? = null
 ) {
     val pyqColors = LocalPyqColors.current
@@ -85,53 +81,80 @@ fun ExamOnboardingScreen(
         BackHandler(onBack = onCancel)
     }
 
+    // Ensure canonical categories (including 11th & 9th entrance) are always visible even before re-seed
     val catalogExams = remember(exams) {
-        if (exams.isNotEmpty()) exams else VerifiedCatalogSeed.buildExams()
-    }
-
-    val featuredExams = remember(catalogExams) {
-        PrimaryFeaturedExamIds.mapNotNull { id -> catalogExams.firstOrNull { it.id == id } }
-    }
-    val otherExams = remember(catalogExams) {
-        catalogExams.filter { it.id !in PrimaryFeaturedExamIds }
+        val base = if (exams.isNotEmpty()) exams else VerifiedCatalogSeed.buildExams()
+        val ids = base.map { it.id }.toSet()
+        val extras = VerifiedCatalogSeed.buildExams().filter { it.id in setOf("class_11_entrance", "class_9_entrance") && it.id !in ids }
+        base + extras
     }
 
     var selectedExamId by rememberSaveable {
-        mutableStateOf(
+        mutableStateOf<String?>(
             existingProfile?.primaryExamId?.takeIf { id -> catalogExams.any { it.id == id } }
-                ?: catalogExams.firstOrNull()?.id
-                ?: "jee_main"
         )
     }
     var selectedSubBranch by rememberSaveable {
         mutableStateOf(existingProfile?.primarySubBranch)
     }
-    var showOtherExams by rememberSaveable {
-        mutableStateOf(selectedExamId !in PrimaryFeaturedExamIds)
-    }
+    var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val targetDate = existingProfile?.targetExamDate ?: "2027"
+
+    val selectedCategory = remember(selectedCategoryId) {
+        ExamCatalogHelper.canonicalCategories.firstOrNull { it.id == selectedCategoryId }
+    }
 
     val chosenExam = remember(catalogExams, selectedExamId) {
         catalogExams.firstOrNull { it.id == selectedExamId }
     }
+    val chosenExamBranches = remember(chosenExam) {
+        ExamCatalogHelper.resolvedSubBranches(chosenExam)
+    }
 
     // Keep sub-branch synchronized whenever user picks a different exam
-    LaunchedEffect(chosenExam?.id, chosenExam?.subBranches) {
-        val branches = chosenExam?.subBranches.orEmpty()
+    LaunchedEffect(chosenExam?.id, chosenExamBranches) {
         selectedSubBranch = when {
-            branches.isEmpty() -> null
-            selectedSubBranch in branches -> selectedSubBranch
-            else -> branches.first()
+            chosenExam == null || chosenExamBranches.isEmpty() -> null
+            selectedSubBranch in chosenExamBranches -> selectedSubBranch
+            else -> chosenExamBranches.first()
+        }
+    }
+
+    val filteredExams = remember(catalogExams, selectedCategory, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        catalogExams.filter { exam ->
+            val catOk = selectedCategory == null || ExamCatalogHelper.categoryGroupFor(exam) == selectedCategory
+            val qOk = q.isBlank() ||
+                exam.name.lowercase().contains(q) ||
+                exam.shortName.lowercase().contains(q) ||
+                exam.category.lowercase().contains(q) ||
+                exam.description.lowercase().contains(q) ||
+                ExamCatalogHelper.resolvedSubBranches(exam).any { it.lowercase().contains(q) }
+            catOk && qOk
+        }
+    }
+
+    val groupedExams = remember(filteredExams) {
+        ExamCatalogHelper.canonicalCategories.mapNotNull { cat ->
+            val list = filteredExams.filter { ExamCatalogHelper.categoryGroupFor(it) == cat }
+            if (list.isEmpty()) null else cat to list
+        }
+    }
+
+    val availableCategories = remember(catalogExams) {
+        ExamCatalogHelper.canonicalCategories.filter { cat ->
+            catalogExams.any { ExamCatalogHelper.categoryGroupFor(it) == cat }
         }
     }
 
     val handleExamTap: (Exam) -> Unit = { exam ->
         selectedExamId = exam.id
-        if (exam.subBranches.isEmpty()) {
-            selectedSubBranch = null
-            // If no sub-branches exist for this exam, open directly when already tapped or on Continue
-        } else if (selectedSubBranch !in exam.subBranches) {
-            selectedSubBranch = exam.subBranches.first()
+        val branches = ExamCatalogHelper.resolvedSubBranches(exam)
+        selectedSubBranch = when {
+            branches.isEmpty() -> null
+            selectedSubBranch in branches -> selectedSubBranch
+            else -> branches.first()
         }
     }
 
@@ -144,12 +167,14 @@ fun ExamOnboardingScreen(
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 640.dp)
+                .widthIn(max = 760.dp)
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
+            // Top Bar
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -168,193 +193,237 @@ fun ExamOnboardingScreen(
                     Spacer(Modifier.size(48.dp))
                 }
 
+                // True Skip / Browse All Exams button: opens app with ALL exams shown by category!
                 TextButton(
                     onClick = {
-                        val branch = chosenExam?.subBranches?.takeIf { it.isNotEmpty() }?.let {
-                            selectedSubBranch ?: it.first()
-                        }
-                        onSaveSelection(selectedExamId, branch, listOf(selectedExamId), targetDate)
+                        onSaveSelection(null, null, emptyList(), targetDate)
                     },
                     modifier = Modifier.testTag("onboarding_skip_button")
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Apps,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        text = if (onCancel != null) "Cancel" else "Skip",
+                        text = if (onCancel != null) "Show All Exams" else "Skip (Browse All)",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            // Header & Search
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text(
+                    text = if (onCancel != null) "Switch Exam & Branch" else "Choose Your Exam",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Pick an exam to personalize subjects & PYQs, or tap Skip to explore all categories inside.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
 
-            Text(
-                text = "What do you prepare for?",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Choose your exam (and sub-branch if available). PYQora will personalize everything for it.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search JEE, GATE, NEET, UPSC, 11th, 9th...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_exam_search")
+                )
 
-            Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(10.dp))
 
+                CategoryFilterStrip(
+                    categories = availableCategories,
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = { selectedCategoryId = it?.id }
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Graphical Categorized 2-Column Exam Cards (PW Skills / Udemy style)
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(featuredExams, key = { it.id }) { exam ->
-                    val style = examVisualStyle(exam.id, pyqColors)
-                    val isSelected = selectedExamId == exam.id
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OnboardingExamRowCard(
-                            title = if (exam.id == "jee_main") "JEE (Main + Advanced)" else exam.shortName,
-                            subtitle = buildExamSubtitle(exam),
-                            languageBadge = exam.language.takeIf { it != "English" },
-                            icon = style.icon,
-                            iconTint = style.iconTint,
-                            iconBg = style.iconBg,
-                            selected = isSelected,
-                            onClick = { handleExamTap(exam) },
-                            testTag = "exam_card_${exam.id}"
+                // Live Branch Selector pinned at top of list whenever selected exam has sub-branches (e.g. GATE)
+                if (chosenExam != null && chosenExamBranches.isNotEmpty()) {
+                    item(key = "active_branch_picker_${chosenExam.id}") {
+                        SubBranchSelectorCard(
+                            exam = chosenExam,
+                            branches = chosenExamBranches,
+                            selectedBranch = selectedSubBranch,
+                            onSelectBranch = { selectedSubBranch = it }
                         )
-                        // Show sub-branch selector right below the selected exam ONLY when subBranches exist
-                        AnimatedVisibility(visible = isSelected && exam.subBranches.isNotEmpty()) {
-                            SubBranchSelectorCard(
-                                examShortName = exam.shortName,
-                                branches = exam.subBranches,
-                                selectedBranch = selectedSubBranch,
-                                onSelectBranch = { selectedSubBranch = it }
-                            )
+                    }
+                }
+
+                groupedExams.forEach { (category, catExams) ->
+                    item(key = "header_${category.id}") {
+                        CategorySectionHeader(
+                            group = category,
+                            examCount = catExams.size
+                        )
+                    }
+
+                    val rows = catExams.chunked(2)
+                    rows.forEachIndexed { rowIdx, pair ->
+                        item(key = "row_${category.id}_$rowIdx") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                pair.forEach { exam ->
+                                    val isSelected = selectedExamId == exam.id
+                                    GraphicalExamCard(
+                                        exam = exam,
+                                        selected = isSelected,
+                                        selectedBranchLabel = if (isSelected) selectedSubBranch else null,
+                                        onClick = { handleExamTap(exam) },
+                                        modifier = Modifier.weight(1f),
+                                        testTag = "exam_card_${exam.id}"
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
 
-                // Other / Custom / Hindi Exams expandable section
-                if (otherExams.isNotEmpty()) {
-                    item {
-                        val isOtherSelected = selectedExamId in otherExams.map { it.id }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isOtherSelected) pyqColors.selectedCardBg else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                width = if (isOtherSelected) 1.5.dp else 1.dp,
-                                color = if (isOtherSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { showOtherExams = !showOtherExams }
-                                .testTag("exam_card_other_toggle")
-                        ) {
+                item { Spacer(Modifier.height(8.dp)) }
+            }
+
+            // Sticky Bottom Action Bar with Selected Thumbnail Preview
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AnimatedVisibility(visible = chosenExam != null) {
+                        chosenExam?.let { exam ->
+                            val previewSubjects = remember(exam, selectedSubBranch) {
+                                ExamCatalogHelper.resolvedSubjects(exam, selectedSubBranch)
+                            }
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
+                                Image(
+                                    painter = painterResource(id = ExamCatalogHelper.thumbnailFor(exam)),
+                                    contentDescription = exam.shortName,
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(pyqColors.subtleSurface),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreHoriz,
-                                        contentDescription = "Other Exams",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(14.dp))
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Other & Regional Exams (${otherExams.size})",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = buildString {
+                                            append(exam.shortName)
+                                            if (!selectedSubBranch.isNullOrBlank()) append(" • $selectedSubBranch")
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Banking, Railway, CAT, CUET, Hindi & Custom Exams",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = "${previewSubjects.size} subjects: ${previewSubjects.take(3).joinToString(", ")}",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Icon(
-                                    imageVector = if (showOtherExams) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = "Toggle other exams",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
                     }
 
-                    if (showOtherExams) {
-                        items(otherExams, key = { it.id }) { exam ->
-                            val style = examVisualStyle(exam.id, pyqColors)
-                            val isSelected = selectedExamId == exam.id
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OnboardingExamRowCard(
-                                    title = exam.name,
-                                    subtitle = buildExamSubtitle(exam),
-                                    languageBadge = exam.language.takeIf { it != "English" },
-                                    icon = style.icon,
-                                    iconTint = style.iconTint,
-                                    iconBg = style.iconBg,
-                                    selected = isSelected,
-                                    onClick = { handleExamTap(exam) },
-                                    testTag = "exam_card_${exam.id}"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (chosenExam == null) {
+                            OutlinedButton(
+                                onClick = {
+                                    onSaveSelection(null, null, emptyList(), targetDate)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("save_onboarding_button")
+                            ) {
+                                Text(
+                                    text = "Explore All Exams by Category",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                AnimatedVisibility(visible = isSelected && exam.subBranches.isNotEmpty()) {
-                                    SubBranchSelectorCard(
-                                        examShortName = exam.shortName,
-                                        branches = exam.subBranches,
-                                        selectedBranch = selectedSubBranch,
-                                        onSelectBranch = { selectedSubBranch = it }
-                                    )
-                                }
+                            }
+                        } else {
+                            val continueLabel = if (chosenExamBranches.isNotEmpty() && !selectedSubBranch.isNullOrBlank()) {
+                                "Continue with ${chosenExam.shortName} ($selectedSubBranch)"
+                            } else {
+                                "Continue with ${chosenExam.shortName}"
+                            }
+                            Button(
+                                onClick = {
+                                    val branch = chosenExamBranches.takeIf { it.isNotEmpty() }?.let {
+                                        selectedSubBranch ?: it.first()
+                                    }
+                                    onSaveSelection(chosenExam.id, branch, listOf(chosenExam.id), targetDate)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("save_onboarding_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            ) {
+                                Text(
+                                    text = continueLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
                 }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            val continueLabel = when {
-                chosenExam == null -> "Continue"
-                chosenExam.subBranches.isNotEmpty() && !selectedSubBranch.isNullOrBlank() ->
-                    "Continue with ${chosenExam.shortName} ($selectedSubBranch)"
-                else -> "Continue with ${chosenExam.shortName}"
-            }
-
-            Button(
-                onClick = {
-                    val branch = chosenExam?.subBranches?.takeIf { it.isNotEmpty() }?.let {
-                        selectedSubBranch ?: it.first()
-                    }
-                    onSaveSelection(selectedExamId, branch, listOf(selectedExamId), targetDate)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("save_onboarding_button"),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(
-                    text = continueLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
         }
     }
@@ -363,29 +432,34 @@ fun ExamOnboardingScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubBranchSelectorCard(
-    examShortName: String,
+    exam: Exam,
     branches: List<String>,
     selectedBranch: String?,
     onSelectBranch: (String) -> Unit
 ) {
     val pyqColors = LocalPyqColors.current
+    val branchSubjects = remember(exam, selectedBranch) {
+        ExamCatalogHelper.resolvedSubjects(exam, selectedBranch)
+    }
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = pyqColors.subtleSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(16.dp),
+        color = pyqColors.selectedCardBg,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp)
             .testTag("sub_branch_selector")
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
-                text = "Select $examShortName Sub-Branch",
-                style = MaterialTheme.typography.labelLarge,
+                text = "Select ${exam.shortName} Branch",
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.primary
             )
-            Spacer(Modifier.height(8.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -409,139 +483,29 @@ private fun SubBranchSelectorCard(
                     )
                 }
             }
-        }
-    }
-}
-
-private fun buildExamSubtitle(exam: Exam): String {
-    val parts = mutableListOf<String>()
-    if (exam.subBranches.isNotEmpty()) {
-        parts.add("Branches: ${exam.subBranches.take(4).joinToString(", ")}")
-    } else if (exam.subjects.isNotEmpty()) {
-        parts.add(exam.subjects.take(3).joinToString(" • "))
-    }
-    if (exam.verifiedQuestionCount > 0) {
-        parts.add("${exam.verifiedQuestionCount} PYQs")
-    }
-    return parts.joinToString(" • ").ifBlank { exam.name }
-}
-
-@Composable
-private fun OnboardingExamRowCard(
-    title: String,
-    subtitle: String,
-    languageBadge: String?,
-    icon: ImageVector,
-    iconTint: Color,
-    iconBg: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val pyqColors = LocalPyqColors.current
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) pyqColors.selectedCardBg else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-        ),
-        shadowElevation = 0.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (branchSubjects.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (!languageBadge.isNullOrBlank()) {
-                        Surface(
-                            color = pyqColors.amberContainer,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = languageBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = pyqColors.onAmberContainer,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "${selectedBranch ?: exam.shortName} Subjects (${branchSubjects.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = branchSubjects.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = "Select",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
             }
         }
     }
-}
-
-private data class ExamVisualStyle(
-    val icon: ImageVector,
-    val iconTint: Color,
-    val iconBg: Color
-)
-
-private fun examVisualStyle(examId: String, colors: PyqSemanticColors): ExamVisualStyle = when (examId) {
-    "jee_main" -> ExamVisualStyle(Icons.Rounded.School, colors.onAmberContainer, colors.amberContainer)
-    "gate_cse" -> ExamVisualStyle(Icons.Rounded.Settings, colors.onNeutralAccentContainer, colors.neutralAccentContainer)
-    "upsc_cse" -> ExamVisualStyle(Icons.Rounded.AccountBalance, colors.onCobaltContainer, colors.cobaltContainer)
-    "ssc_cgl" -> ExamVisualStyle(Icons.Rounded.Description, colors.onEmeraldContainer, colors.emeraldContainer)
-    "neet_ug" -> ExamVisualStyle(Icons.Rounded.MedicalServices, colors.onCoralContainer, colors.coralContainer)
-    else -> ExamVisualStyle(Icons.Rounded.School, colors.onCobaltContainer, colors.cobaltContainer)
 }

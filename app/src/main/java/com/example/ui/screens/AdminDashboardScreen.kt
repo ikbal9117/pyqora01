@@ -29,24 +29,33 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Dataset
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -59,6 +68,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AdminImport
 import com.example.data.model.Exam
+import com.example.data.model.ExamCatalogHelper
 import com.example.data.model.Question
 import com.example.data.model.QuestionReport
 import com.example.ui.components.EmptyStateCard
@@ -102,9 +113,12 @@ fun AdminDashboardScreen(
     onBulkImportNormalText: (exam: Exam, subBranch: String?, year: Int, subject: String, topic: String, rawText: String, sourceName: String) -> Unit,
     onSaveCustomExam: (examId: String?, name: String, shortName: String, category: String, description: String, subjects: List<String>, subBranches: List<String>, language: String) -> Unit,
     onUpdateExamSubBranches: (examId: String, subBranches: List<String>) -> Unit,
+    onUpdateExamSubjects: (exam: Exam, branch: String?, subjects: List<String>) -> Unit,
+    onUpdateExamSubjectChapters: (exam: Exam, subjectName: String, chapters: List<String>) -> Unit,
     onDeleteExam: (examId: String) -> Unit,
     onSetVerificationStatus: (questionId: String, status: String) -> Unit,
     onApproveAllPending: () -> Unit,
+    onDeleteQuestionsBulk: (questionIds: List<String>) -> Unit,
     onResolveReport: (reportId: String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -112,21 +126,33 @@ fun AdminDashboardScreen(
 
     val context = LocalContext.current
     val pyqColors = LocalPyqColors.current
-    var selectedTab by rememberSaveable { mutableIntStateOf(1) } // 0=Review, 1=Import, 2=Exams, 3=Coverage
-    var statusFilter by rememberSaveable { mutableStateOf("pending_review") }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Review & Manage, 1=Import, 2=Exams, 3=Coverage
+    var statusFilter by rememberSaveable { mutableStateOf("all") }
+    var reviewExamIdFilter by rememberSaveable { mutableStateOf("") } // "" = All Exams
+    var reviewSubjectFilter by rememberSaveable { mutableStateOf("All Subjects") }
+    var reviewYearFilter by rememberSaveable { mutableStateOf("All Years") }
+    var reviewChapterFilter by rememberSaveable { mutableStateOf("All Chapters") }
+    var reviewBadFormatOnly by rememberSaveable { mutableStateOf(false) }
+    var reviewSearchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmBulkDeleteIds by remember { mutableStateOf<List<String>?>(null) }
 
     // Import tab shared Target Exam + Sub-Branch + Mode state
     var selectedExamId by rememberSaveable(exams.size) { mutableStateOf(exams.firstOrNull()?.id ?: "jee_main") }
     val targetExam = exams.firstOrNull { it.id == selectedExamId }
+    val targetBranches = remember(targetExam) { ExamCatalogHelper.resolvedSubBranches(targetExam) }
     var selectedSubBranch by rememberSaveable(selectedExamId) {
-        mutableStateOf(targetExam?.subBranches?.firstOrNull().orEmpty())
+        mutableStateOf(targetBranches.firstOrNull().orEmpty())
+    }
+    val targetResolvedSubjects = remember(targetExam, selectedSubBranch) {
+        ExamCatalogHelper.resolvedSubjects(targetExam, selectedSubBranch.takeIf { it.isNotBlank() })
     }
     var importMode by rememberSaveable { mutableIntStateOf(0) } // 0=Normal Text, 1=JSON, 2=PDF, 3=Single
 
     // Normal Text Importer state
     var textYear by rememberSaveable { mutableStateOf("2024") }
-    var textSubject by rememberSaveable(selectedExamId) {
-        mutableStateOf(targetExam?.subjects?.firstOrNull() ?: "General")
+    var textSubject by rememberSaveable(selectedExamId, selectedSubBranch) {
+        mutableStateOf(targetResolvedSubjects.firstOrNull() ?: "General")
     }
     var textTopic by rememberSaveable { mutableStateOf("General") }
     var textSource by rememberSaveable { mutableStateOf("PYQ Normal Text Paste") }
@@ -233,8 +259,19 @@ D) 2 अक्टूबर 1950
 
     // Manual Single Question state
     var manualYear by rememberSaveable { mutableStateOf("2024") }
-    var manualSubject by rememberSaveable(selectedExamId) {
-        mutableStateOf(targetExam?.subjects?.firstOrNull() ?: "Physics")
+    var manualSubject by rememberSaveable(selectedExamId, selectedSubBranch) {
+        mutableStateOf(targetResolvedSubjects.firstOrNull() ?: "Physics")
+    }
+    LaunchedEffect(selectedExamId, selectedSubBranch, targetResolvedSubjects) {
+        val firstSubj = targetResolvedSubjects.firstOrNull()
+        if (!firstSubj.isNullOrBlank()) {
+            if (targetResolvedSubjects.none { it.equals(textSubject, ignoreCase = true) }) {
+                textSubject = firstSubj
+            }
+            if (targetResolvedSubjects.none { it.equals(manualSubject, ignoreCase = true) }) {
+                manualSubject = firstSubj
+            }
+        }
     }
     var manualTopic by rememberSaveable { mutableStateOf("Mechanics") }
     var manualStem by rememberSaveable { mutableStateOf("") }
@@ -246,7 +283,7 @@ D) 2 अक्टूबर 1950
     // Exams & Sub-Branches Manager state
     var newExamName by rememberSaveable { mutableStateOf("") }
     var newExamShortName by rememberSaveable { mutableStateOf("") }
-    var newExamCategory by rememberSaveable { mutableStateOf("State PSC") }
+    var newExamCategory by rememberSaveable { mutableStateOf("Engineering") }
     var newExamLanguage by rememberSaveable { mutableStateOf("English") } // English | Hindi | Bilingual
     var newExamDescription by rememberSaveable { mutableStateOf("") }
     var newExamSubjectsCsv by rememberSaveable { mutableStateOf("General Studies, Reasoning, Mathematics") }
@@ -318,23 +355,313 @@ D) 2 अक्टूबर 1950
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 when (selectedTab) {
-                    // TAB 0: REVIEW QUEUE + 1-TAP APPROVE ALL
+                    // TAB 0: REVIEW, FILTER & BULK REMOVE QUESTIONS
                     0 -> {
+                        val examScopedForFilters = if (reviewExamIdFilter.isBlank()) allQuestions
+                        else allQuestions.filter { it.examId == reviewExamIdFilter }
+
+                        val reviewExamObj = exams.firstOrNull { it.id == reviewExamIdFilter }
+                        val reviewSubjectOptions = listOf("All Subjects") + ExamCatalogHelper.deduplicateSubjects(
+                            (if (reviewExamObj != null) ExamCatalogHelper.resolvedSubjects(reviewExamObj, null) else emptyList()) +
+                                examScopedForFilters.map { it.subjectName }
+                        )
+                        val activeSubjectFilter = if (reviewSubjectFilter != "All Subjects" &&
+                            reviewSubjectOptions.any { ExamCatalogHelper.subjectsMatch(it, reviewSubjectFilter) }
+                        ) reviewSubjectFilter else "All Subjects"
+
+                        val subjectScopedForFilters = if (activeSubjectFilter == "All Subjects") examScopedForFilters
+                        else examScopedForFilters.filter { ExamCatalogHelper.subjectsMatch(it.subjectName, activeSubjectFilter) }
+
+                        val reviewYearOptions = listOf("All Years") + subjectScopedForFilters
+                            .map { it.year }
+                            .distinct()
+                            .sortedDescending()
+                            .map { it.toString() }
+                        val activeYearFilter = if (reviewYearFilter in reviewYearOptions) reviewYearFilter else "All Years"
+
+                        val reviewChapterOptions = listOf("All Chapters") + ExamCatalogHelper.deduplicateChapters(
+                            (if (reviewExamObj != null) {
+                                ExamCatalogHelper.resolvedChapters(
+                                    reviewExamObj,
+                                    activeSubjectFilter.takeIf { it != "All Subjects" },
+                                    subjectScopedForFilters
+                                )
+                            } else {
+                                subjectScopedForFilters.map { it.topicName }
+                            })
+                        ).sorted()
+                        val activeChapterFilter = if (reviewChapterFilter != "All Chapters" &&
+                            reviewChapterOptions.any { ExamCatalogHelper.chaptersMatch(it, reviewChapterFilter) }
+                        ) reviewChapterFilter else "All Chapters"
+
+                        val baseFiltered = allQuestions.filter { q ->
+                            val statusOk = statusFilter == "all" || q.verificationStatus == statusFilter
+                            val examOk = reviewExamIdFilter.isBlank() || q.examId == reviewExamIdFilter
+                            val subjectOk = activeSubjectFilter == "All Subjects" ||
+                                ExamCatalogHelper.subjectsMatch(q.subjectName, activeSubjectFilter)
+                            val yearOk = activeYearFilter == "All Years" || q.year.toString() == activeYearFilter
+                            val chapterOk = activeChapterFilter == "All Chapters" ||
+                                ExamCatalogHelper.chaptersMatch(q.topicName, activeChapterFilter)
+                            val searchOk = reviewSearchQuery.isBlank() ||
+                                q.questionText.contains(reviewSearchQuery.trim(), ignoreCase = true) ||
+                                q.topicName.contains(reviewSearchQuery.trim(), ignoreCase = true) ||
+                                q.subjectName.contains(reviewSearchQuery.trim(), ignoreCase = true)
+                            statusOk && examOk && subjectOk && yearOk && chapterOk && searchOk
+                        }
+                        val badFormatCountInBase = baseFiltered.count { ExamCatalogHelper.formatIssueReason(it) != null }
+                        val filtered = if (reviewBadFormatOnly) {
+                            baseFiltered.filter { ExamCatalogHelper.formatIssueReason(it) != null }
+                        } else baseFiltered
+
+                        val existingIdsSet = allQuestions.map { it.id }.toSet()
+                        val validSelectedIds = selectedQuestionIds.intersect(existingIdsSet)
+                        val selectedInFilteredCount = filtered.count { it.id in validSelectedIds }
+
+                        // Status Filter Row
                         item {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(listOf("pending_review", "verified", "draft", "rejected"), key = { it }) { status ->
-                                    val count = allQuestions.count { it.verificationStatus == status }
+                                items(listOf("all", "pending_review", "verified", "draft", "rejected"), key = { it }) { status ->
+                                    val count = if (status == "all") allQuestions.size
+                                    else allQuestions.count { it.verificationStatus == status }
+                                    val labelText = if (status == "all") "All ($count)" else "$status ($count)"
                                     FilterChip(
                                         selected = statusFilter == status,
                                         onClick = { statusFilter = status },
-                                        label = { Text("$status ($count)") },
+                                        label = { Text(labelText) },
                                         modifier = Modifier.testTag("admin_filter_$status")
                                     )
                                 }
                             }
                         }
 
-                        val filtered = allQuestions.filter { it.verificationStatus == statusFilter }
+                        // Multi-Filter Card (Exam, Subject, Year, Chapter, Bad Format)
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Rounded.FilterList,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = "Filter by Exam, Subject, Year & Chapter",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        if (reviewExamIdFilter.isNotBlank() || activeSubjectFilter != "All Subjects" ||
+                                            activeYearFilter != "All Years" || activeChapterFilter != "All Chapters" ||
+                                            reviewBadFormatOnly || reviewSearchQuery.isNotBlank()
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    reviewExamIdFilter = ""
+                                                    reviewSubjectFilter = "All Subjects"
+                                                    reviewYearFilter = "All Years"
+                                                    reviewChapterFilter = "All Chapters"
+                                                    reviewBadFormatOnly = false
+                                                    reviewSearchQuery = ""
+                                                }
+                                            ) {
+                                                Text("Reset")
+                                            }
+                                        }
+                                    }
+
+                                    // Row 1: Exam + Subject dropdowns
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val examDisplayOptions = listOf("All Exams") + exams.map { it.shortName }
+                                        val currentExamLabel = reviewExamObj?.shortName ?: "All Exams"
+                                        AdminFilterDropdown(
+                                            label = "Exam",
+                                            selected = currentExamLabel,
+                                            options = examDisplayOptions,
+                                            onSelect = { chosen ->
+                                                reviewExamIdFilter = if (chosen == "All Exams") ""
+                                                else exams.firstOrNull { it.shortName == chosen }?.id.orEmpty()
+                                                reviewSubjectFilter = "All Subjects"
+                                                reviewYearFilter = "All Years"
+                                                reviewChapterFilter = "All Chapters"
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("admin_review_exam_filter")
+                                        )
+                                        AdminFilterDropdown(
+                                            label = "Subject",
+                                            selected = activeSubjectFilter,
+                                            options = reviewSubjectOptions,
+                                            onSelect = { chosen ->
+                                                reviewSubjectFilter = chosen
+                                                reviewChapterFilter = "All Chapters"
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("admin_review_subject_filter")
+                                        )
+                                    }
+
+                                    // Row 2: Year + Chapter dropdowns
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        AdminFilterDropdown(
+                                            label = "Year",
+                                            selected = activeYearFilter,
+                                            options = reviewYearOptions,
+                                            onSelect = { reviewYearFilter = it },
+                                            modifier = Modifier
+                                                .weight(0.85f)
+                                                .testTag("admin_review_year_filter")
+                                        )
+                                        AdminFilterDropdown(
+                                            label = "Chapter",
+                                            selected = activeChapterFilter,
+                                            options = reviewChapterOptions,
+                                            onSelect = { reviewChapterFilter = it },
+                                            modifier = Modifier
+                                                .weight(1.15f)
+                                                .testTag("admin_review_chapter_filter")
+                                        )
+                                    }
+
+                                    // Row 3: Search + Bad Format Only toggle
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = reviewSearchQuery,
+                                            onValueChange = { reviewSearchQuery = it },
+                                            placeholder = { Text("Search text...") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("admin_review_search_input")
+                                        )
+                                        FilterChip(
+                                            selected = reviewBadFormatOnly,
+                                            onClick = { reviewBadFormatOnly = !reviewBadFormatOnly },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Rounded.WarningAmber,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            label = { Text("Bad Format ($badFormatCountInBase)") },
+                                            modifier = Modifier.testTag("admin_review_bad_format_filter")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Multi-Select Bulk Delete Toolbar
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (validSelectedIds.isNotEmpty()) pyqColors.coralContainer else pyqColors.subtleSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (validSelectedIds.isNotEmpty()) ErrorCoral.copy(alpha = 0.5f)
+                                    else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Showing ${filtered.size} matching • ${validSelectedIds.size} selected",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (validSelectedIds.isNotEmpty()) {
+                                            TextButton(
+                                                onClick = { selectedQuestionIds = emptySet() },
+                                                modifier = Modifier.testTag("admin_clear_selection_btn")
+                                            ) {
+                                                Text("Clear")
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val allFilteredSelected = filtered.isNotEmpty() && selectedInFilteredCount == filtered.size
+                                        OutlinedButton(
+                                            onClick = {
+                                                selectedQuestionIds = if (allFilteredSelected) {
+                                                    validSelectedIds - filtered.map { it.id }.toSet()
+                                                } else {
+                                                    validSelectedIds + filtered.map { it.id }
+                                                }
+                                            },
+                                            enabled = filtered.isNotEmpty() && !isBusy,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("admin_select_all_filtered_btn")
+                                        ) {
+                                            Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = if (allFilteredSelected) "Deselect (${filtered.size})" else "Select All (${filtered.size})",
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Button(
+                                            onClick = { confirmBulkDeleteIds = validSelectedIds.toList() },
+                                            enabled = validSelectedIds.isNotEmpty() && !isBusy,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = ErrorCoral,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("admin_delete_selected_btn")
+                                        ) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Delete (${validSelectedIds.size})", fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         if (statusFilter == "pending_review" && filtered.isNotEmpty()) {
                             item {
@@ -348,12 +675,12 @@ D) 2 अक्टूबर 1950
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .height(48.dp)
                                         .testTag("admin_approve_all_button")
                                 ) {
                                     Icon(Icons.Rounded.DoneAll, contentDescription = "Approve all pending")
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Approve & Publish All (${filtered.size} Questions)", fontWeight = FontWeight.Bold)
+                                    Text("Approve & Publish All Pending", fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -362,44 +689,94 @@ D) 2 अक्टूबर 1950
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Rounded.Dataset,
-                                    title = "No Questions in '$statusFilter'",
-                                    subtitle = "Import questions via Normal Text, JSON, PDF, or Single Form in the Import tab."
+                                    title = "No Matching Questions",
+                                    subtitle = "Adjust the Exam, Subject, Year, Chapter, or Status filters above."
                                 )
                             }
                         } else {
                             items(filtered, key = { it.id }) { q ->
+                                val isChecked = q.id in validSelectedIds
+                                val formatIssue = ExamCatalogHelper.formatIssueReason(q)
                                 Card(
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    border = BorderStroke(
+                                        width = if (isChecked) 1.5.dp else 1.dp,
+                                        color = if (isChecked) ErrorCoral else MaterialTheme.colorScheme.outlineVariant
+                                    ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(14.dp),
+                                        modifier = Modifier.padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            val branchSuffix = if (!q.subBranch.isNullOrBlank()) " (${q.subBranch})" else ""
-                                            Text(
-                                                text = "${q.examShortName}$branchSuffix ${q.year} • ${q.subjectName} • ${q.topicName}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = q.verificationStatus.uppercase(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = when (q.verificationStatus) {
-                                                    "verified" -> VerifiedEmerald
-                                                    "rejected" -> ErrorCoral
-                                                    else -> WarningAmber
+                                            Checkbox(
+                                                checked = isChecked,
+                                                onCheckedChange = { checked ->
+                                                    selectedQuestionIds = if (checked) validSelectedIds + q.id
+                                                    else validSelectedIds - q.id
                                                 },
-                                                fontWeight = FontWeight.Bold
+                                                modifier = Modifier.testTag("admin_select_q_${q.id}")
                                             )
+                                            val branchSuffix = if (!q.subBranch.isNullOrBlank()) " (${q.subBranch})" else ""
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${q.examShortName}$branchSuffix ${q.year} • ${q.subjectName} • ${q.topicName}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = q.verificationStatus.uppercase(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = when (q.verificationStatus) {
+                                                        "verified" -> VerifiedEmerald
+                                                        "rejected" -> ErrorCoral
+                                                        else -> WarningAmber
+                                                    },
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { confirmBulkDeleteIds = listOf(q.id) },
+                                                enabled = !isBusy,
+                                                modifier = Modifier.testTag("admin_delete_q_${q.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Delete question",
+                                                    tint = ErrorCoral
+                                                )
+                                            }
+                                        }
+                                        if (formatIssue != null) {
+                                            Surface(
+                                                color = pyqColors.amberContainer,
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.WarningAmber,
+                                                        contentDescription = null,
+                                                        tint = pyqColors.onAmberContainer,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Format Issue: $formatIssue",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = pyqColors.onAmberContainer
+                                                    )
+                                                }
+                                            }
                                         }
                                         Text(q.questionText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                         if (q.options.isNotEmpty()) {
@@ -462,9 +839,15 @@ D) 2 अक्टूबर 1950
                                         selected = exam.id == selectedExamId,
                                         onClick = {
                                             selectedExamId = exam.id
-                                            selectedSubBranch = exam.subBranches.firstOrNull().orEmpty()
-                                            textSubject = exam.subjects.firstOrNull() ?: "General"
-                                            manualSubject = exam.subjects.firstOrNull() ?: "General"
+                                            val branches = ExamCatalogHelper.resolvedSubBranches(exam)
+                                            val firstBranch = branches.firstOrNull().orEmpty()
+                                            selectedSubBranch = firstBranch
+                                            val firstSubject = ExamCatalogHelper.resolvedSubjects(
+                                                exam,
+                                                firstBranch.takeIf { it.isNotBlank() }
+                                            ).firstOrNull() ?: "General"
+                                            textSubject = firstSubject
+                                            manualSubject = firstSubject
                                         },
                                         label = {
                                             Text(
@@ -477,7 +860,7 @@ D) 2 अक्टूबर 1950
                             }
                         }
 
-                        if (targetExam != null && targetExam.subBranches.isNotEmpty()) {
+                        if (targetExam != null && targetBranches.isNotEmpty()) {
                             item {
                                 Text(
                                     text = "Sub-Branch for ${targetExam.shortName}",
@@ -494,7 +877,7 @@ D) 2 अक्टूबर 1950
                                             label = { Text("All / Common") }
                                         )
                                     }
-                                    items(targetExam.subBranches, key = { it }) { branch ->
+                                    items(targetBranches, key = { it }) { branch ->
                                         FilterChip(
                                             selected = selectedSubBranch == branch,
                                             onClick = { selectedSubBranch = branch },
@@ -572,6 +955,16 @@ D) 2 अक्टूबर 1950
                                                     singleLine = true,
                                                     modifier = Modifier.weight(1.6f)
                                                 )
+                                            }
+                                            if (targetResolvedSubjects.isNotEmpty()) {
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    items(targetResolvedSubjects, key = { "txt_$it" }) { subj ->
+                                                        AssistChip(
+                                                            onClick = { textSubject = subj },
+                                                            label = { Text(subj) }
+                                                        )
+                                                    }
+                                                }
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 OutlinedTextField(
@@ -941,6 +1334,16 @@ D) 2 अक्टूबर 1950
                                                     modifier = Modifier.weight(1.5f)
                                                 )
                                             }
+                                            if (targetResolvedSubjects.isNotEmpty()) {
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    items(targetResolvedSubjects, key = { "man_$it" }) { subj ->
+                                                        AssistChip(
+                                                            onClick = { manualSubject = subj },
+                                                            label = { Text(subj) }
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             OutlinedTextField(
                                                 value = manualTopic,
                                                 onValueChange = { manualTopic = it },
@@ -1167,10 +1570,24 @@ D) 2 अक्टूबर 1950
                                                 .testTag("admin_new_exam_short")
                                         )
                                     }
+                                    Text(
+                                        text = "Category",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(ExamCatalogHelper.adminCategoryOptions, key = { it }) { catOption ->
+                                            FilterChip(
+                                                selected = newExamCategory.equals(catOption, ignoreCase = true),
+                                                onClick = { newExamCategory = catOption },
+                                                label = { Text(catOption) }
+                                            )
+                                        }
+                                    }
                                     OutlinedTextField(
                                         value = newExamCategory,
                                         onValueChange = { newExamCategory = it },
-                                        label = { Text("Category (e.g. Engineering, State PSC, SSC)") },
+                                        label = { Text("Category (or type custom)") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -1235,7 +1652,7 @@ D) 2 अक्टूबर 1950
 
                         item {
                             Text(
-                                text = "Manage Exams & Sub-Branches (${exams.size})",
+                                text = "Manage Exams, Branches, Subjects & Chapters (${exams.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground
@@ -1243,10 +1660,18 @@ D) 2 अक्टूबर 1950
                         }
 
                         items(exams, key = { it.id }) { exam ->
+                            val examQs = allQuestions.filter { it.examId == exam.id }
                             ExamBranchAdminCard(
                                 exam = exam,
+                                examQuestions = examQs,
                                 isBusy = isBusy,
                                 onUpdateSubBranches = { updated -> onUpdateExamSubBranches(exam.id, updated) },
+                                onUpdateSubjects = { branch, updatedSubjects ->
+                                    onUpdateExamSubjects(exam, branch, updatedSubjects)
+                                },
+                                onUpdateSubjectChapters = { subjectName, updatedChapters ->
+                                    onUpdateExamSubjectChapters(exam, subjectName, updatedChapters)
+                                },
                                 onRequestDelete = { examPendingDelete = exam }
                             )
                         }
@@ -1375,6 +1800,37 @@ D) 2 अक्टूबर 1950
         }
     }
 
+    confirmBulkDeleteIds?.let { idsToDelete ->
+        AlertDialog(
+            onDismissRequest = { confirmBulkDeleteIds = null },
+            title = {
+                Text(
+                    if (idsToDelete.size == 1) "Delete Question?"
+                    else "Delete ${idsToDelete.size} Selected Questions?"
+                )
+            },
+            text = {
+                Text("This will permanently delete ${idsToDelete.size} question(s) from Firestore. This action cannot be undone.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteQuestionsBulk(idsToDelete)
+                        selectedQuestionIds = selectedQuestionIds - idsToDelete.toSet()
+                        confirmBulkDeleteIds = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ErrorCoral, contentColor = Color.White),
+                    modifier = Modifier.testTag("admin_confirm_bulk_delete_btn")
+                ) {
+                    Text("Delete Permanently")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBulkDeleteIds = null }) { Text("Cancel") }
+            }
+        )
+    }
+
     examPendingDelete?.let { exam ->
         AlertDialog(
             onDismissRequest = { examPendingDelete = null },
@@ -1400,16 +1856,123 @@ D) 2 अक्टूबर 1950
     }
 }
 
+@Composable
+private fun AdminFilterDropdown(
+    label: String,
+    selected: String,
+    options: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        OutlinedButton(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Text(
+                    text = selected,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ArrowDropDown,
+                contentDescription = "Choose $label",
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { opt ->
+                DropdownMenuItem(
+                    text = { Text(opt) },
+                    onClick = {
+                        expanded = false
+                        onSelect(opt)
+                    }
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExamBranchAdminCard(
     exam: Exam,
+    examQuestions: List<Question>,
     isBusy: Boolean,
     onUpdateSubBranches: (List<String>) -> Unit,
+    onUpdateSubjects: (branch: String?, subjects: List<String>) -> Unit,
+    onUpdateSubjectChapters: (subjectName: String, chapters: List<String>) -> Unit,
     onRequestDelete: () -> Unit
 ) {
     val pyqColors = LocalPyqColors.current
+    val resolvedBranches = remember(exam) { ExamCatalogHelper.resolvedSubBranches(exam) }
     var newBranchText by rememberSaveable(exam.id) { mutableStateOf("") }
+    var editingBranchScope by rememberSaveable(exam.id, resolvedBranches.size) {
+        mutableStateOf(resolvedBranches.firstOrNull().orEmpty())
+    }
+    var newSubjectText by rememberSaveable(exam.id, editingBranchScope) { mutableStateOf("") }
+
+    LaunchedEffect(resolvedBranches) {
+        if (editingBranchScope.isNotBlank() && resolvedBranches.none { it.equals(editingBranchScope, ignoreCase = true) }) {
+            editingBranchScope = resolvedBranches.firstOrNull().orEmpty()
+        }
+    }
+
+    val activeBranchForSubjects = editingBranchScope.takeIf { it.isNotBlank() }
+    val currentSubjects = remember(exam, activeBranchForSubjects) {
+        ExamCatalogHelper.resolvedSubjects(exam, activeBranchForSubjects)
+    }
+    val rawStoredSubjects = remember(exam, activeBranchForSubjects) {
+        if (activeBranchForSubjects != null) {
+            exam.branchSubjects.entries
+                .firstOrNull { it.key.equals(activeBranchForSubjects, ignoreCase = true) }
+                ?.value
+                .orEmpty()
+        } else {
+            exam.subjects
+        }
+    }
+    val hasRawDuplicateSubjects = remember(rawStoredSubjects, currentSubjects) {
+        rawStoredSubjects.size > currentSubjects.size
+    }
+
+    var selectedChapterSubject by rememberSaveable(exam.id, editingBranchScope) {
+        mutableStateOf(currentSubjects.firstOrNull().orEmpty())
+    }
+    var newChapterText by rememberSaveable(exam.id, selectedChapterSubject) { mutableStateOf("") }
+
+    LaunchedEffect(currentSubjects) {
+        if (selectedChapterSubject.isBlank() ||
+            currentSubjects.none { ExamCatalogHelper.subjectsMatch(it, selectedChapterSubject) }
+        ) {
+            selectedChapterSubject = currentSubjects.firstOrNull().orEmpty()
+        }
+    }
+
+    val configuredChapters = remember(exam, selectedChapterSubject) {
+        ExamCatalogHelper.configuredChaptersForSubject(exam, selectedChapterSubject)
+    }
+    val allSubjectChapters = remember(exam, selectedChapterSubject, examQuestions) {
+        if (selectedChapterSubject.isBlank()) emptyList()
+        else ExamCatalogHelper.resolvedChapters(exam, selectedChapterSubject, examQuestions)
+    }
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -1419,7 +1982,7 @@ private fun ExamBranchAdminCard(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1448,10 +2011,14 @@ private fun ExamBranchAdminCard(
                         }
                     }
                     Text(
-                        text = if (exam.subBranches.isEmpty()) {
-                            "Direct open (no sub-branches)"
-                        } else {
-                            "${exam.subBranches.size} sub-branches"
+                        text = buildString {
+                            append(ExamCatalogHelper.categoryGroupFor(exam).shortLabel)
+                            append(" • ")
+                            append(
+                                if (resolvedBranches.isEmpty()) "Direct exam"
+                                else "${resolvedBranches.size} branches"
+                            )
+                            append(" • ${currentSubjects.size} subjects")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1470,16 +2037,23 @@ private fun ExamBranchAdminCard(
                 }
             }
 
-            if (exam.subBranches.isNotEmpty()) {
+            // Sub-Branches Manager
+            Text(
+                text = "Sub-Branches",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (resolvedBranches.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    exam.subBranches.forEach { branch ->
+                    resolvedBranches.forEach { branch ->
                         InputChip(
                             selected = false,
                             onClick = {
-                                onUpdateSubBranches(exam.subBranches.filterNot { it == branch })
+                                onUpdateSubBranches(resolvedBranches.filterNot { it.equals(branch, ignoreCase = true) })
                             },
                             label = { Text(branch) },
                             trailingIcon = {
@@ -1502,17 +2076,18 @@ private fun ExamBranchAdminCard(
                 OutlinedTextField(
                     value = newBranchText,
                     onValueChange = { newBranchText = it },
-                    placeholder = { Text("Add sub-branch (e.g. CSE, ECE)") },
+                    placeholder = { Text("Add sub-branch (e.g. CSE, ECE, EEE)") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 )
                 Button(
                     onClick = {
-                        val clean = newBranchText.trim()
+                        val clean = ExamCatalogHelper.cleanLabel(newBranchText)
                         if (clean.isNotEmpty()) {
-                            val merged = (exam.subBranches + clean).distinct()
+                            val merged = (resolvedBranches + clean).distinctBy { it.lowercase() }
                             onUpdateSubBranches(merged)
+                            editingBranchScope = clean
                             newBranchText = ""
                         }
                     },
@@ -1524,6 +2099,223 @@ private fun ExamBranchAdminCard(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add sub-branch", modifier = Modifier.size(18.dp))
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Subjects Manager (Per Exam OR Per Sub-Branch — Strictly Deduplicated)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (activeBranchForSubjects != null) {
+                        "Subjects for ${exam.shortName} • $activeBranchForSubjects (${currentSubjects.size})"
+                    } else {
+                        "Subjects for ${exam.shortName} (${currentSubjects.size})"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (hasRawDuplicateSubjects) {
+                    TextButton(
+                        onClick = { onUpdateSubjects(activeBranchForSubjects, currentSubjects) },
+                        enabled = !isBusy
+                    ) {
+                        Text("Clean Duplicates", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+
+            if (resolvedBranches.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = editingBranchScope.isBlank(),
+                            onClick = { editingBranchScope = "" },
+                            label = { Text("Default") }
+                        )
+                    }
+                    items(resolvedBranches, key = { "scope_$it" }) { branch ->
+                        FilterChip(
+                            selected = editingBranchScope.equals(branch, ignoreCase = true),
+                            onClick = { editingBranchScope = branch },
+                            label = { Text(branch) }
+                        )
+                    }
+                }
+            }
+
+            if (currentSubjects.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    currentSubjects.forEach { subj ->
+                        InputChip(
+                            selected = false,
+                            onClick = {
+                                val updated = currentSubjects.filterNot { ExamCatalogHelper.subjectsMatch(it, subj) }
+                                onUpdateSubjects(activeBranchForSubjects, updated)
+                            },
+                            label = { Text(subj) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Remove $subj",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier.testTag("admin_remove_subject_${exam.id}_${ExamCatalogHelper.canonicalSubjectKey(subj)}")
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = "No subjects configured yet. Add one below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = newSubjectText,
+                    onValueChange = { newSubjectText = it },
+                    placeholder = { Text("Add subject(s), comma separated") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("admin_add_subject_input_${exam.id}")
+                )
+                Button(
+                    onClick = {
+                        val parts = newSubjectText.split(",").map { ExamCatalogHelper.cleanLabel(it) }.filter { it.isNotEmpty() }
+                        if (parts.isNotEmpty()) {
+                            val merged = ExamCatalogHelper.deduplicateSubjects(currentSubjects + parts)
+                            onUpdateSubjects(activeBranchForSubjects, merged)
+                            selectedChapterSubject = parts.first()
+                            newSubjectText = ""
+                        }
+                    },
+                    enabled = newSubjectText.isNotBlank() && !isBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("admin_add_subject_btn_${exam.id}")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add subject", modifier = Modifier.size(18.dp))
+                }
+            }
+
+            // Chapters Manager (Per Subject — Add & Remove)
+            if (currentSubjects.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = "Chapters for ${selectedChapterSubject.ifBlank { currentSubjects.first() }} (${allSubjectChapters.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(currentSubjects, key = { "chap_subj_${exam.id}_${ExamCatalogHelper.canonicalSubjectKey(it)}" }) { subj ->
+                        FilterChip(
+                            selected = ExamCatalogHelper.subjectsMatch(selectedChapterSubject, subj),
+                            onClick = { selectedChapterSubject = subj },
+                            label = { Text(subj) }
+                        )
+                    }
+                }
+
+                if (allSubjectChapters.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        allSubjectChapters.forEach { chapter ->
+                            val qCount = examQuestions.count {
+                                ExamCatalogHelper.subjectsMatch(it.subjectName, selectedChapterSubject) &&
+                                    ExamCatalogHelper.chaptersMatch(it.topicName, chapter)
+                            }
+                            val isConfigured = configuredChapters.any { ExamCatalogHelper.chaptersMatch(it, chapter) }
+                            InputChip(
+                                selected = false,
+                                onClick = {
+                                    if (isConfigured) {
+                                        val updated = configuredChapters.filterNot { ExamCatalogHelper.chaptersMatch(it, chapter) }
+                                        onUpdateSubjectChapters(selectedChapterSubject, updated)
+                                    } else {
+                                        // Persist remaining chapters without this one
+                                        val updated = allSubjectChapters.filterNot { ExamCatalogHelper.chaptersMatch(it, chapter) }
+                                        onUpdateSubjectChapters(selectedChapterSubject, updated)
+                                    }
+                                },
+                                label = {
+                                    Text(if (qCount > 0) "$chapter ($qCount)" else chapter)
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Remove chapter $chapter",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                modifier = Modifier.testTag("admin_remove_chapter_${exam.id}_${ExamCatalogHelper.canonicalChapterKey(chapter)}")
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "No chapters added for $selectedChapterSubject yet. Add chapters below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = newChapterText,
+                        onValueChange = { newChapterText = it },
+                        placeholder = { Text("Add chapter(s), comma separated") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_add_chapter_input_${exam.id}")
+                    )
+                    Button(
+                        onClick = {
+                            val parts = newChapterText.split(",").map { ExamCatalogHelper.cleanLabel(it) }.filter { it.isNotEmpty() }
+                            if (parts.isNotEmpty() && selectedChapterSubject.isNotBlank()) {
+                                val merged = ExamCatalogHelper.deduplicateChapters(configuredChapters + parts)
+                                onUpdateSubjectChapters(selectedChapterSubject, merged)
+                                newChapterText = ""
+                            }
+                        },
+                        enabled = newChapterText.isNotBlank() && selectedChapterSubject.isNotBlank() && !isBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("admin_add_chapter_btn_${exam.id}")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add chapter", modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

@@ -11,6 +11,7 @@ import com.example.data.model.Bookmark
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
 import com.example.data.model.Exam
+import com.example.data.model.ExamCatalogHelper
 import com.example.data.model.ExamPaper
 import com.example.data.model.Question
 import com.example.data.model.QuestionReport
@@ -149,7 +150,7 @@ class PyqRepository(
     }
 
     suspend fun saveExamSelection(
-        primaryExamId: String,
+        primaryExamId: String?,
         primarySubBranch: String?,
         selectedExamIds: List<String>,
         targetExamDate: String?
@@ -157,10 +158,17 @@ class PyqRepository(
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "users/$uid"
         return try {
-            val cleanList = (selectedExamIds + primaryExamId).distinct().take(15)
-            val cleanBranch = primarySubBranch?.trim()?.takeIf { it.isNotEmpty() }?.take(80)
+            val cleanExamId = primaryExamId?.trim()?.takeIf { it.isNotEmpty() }?.take(128)
+            val cleanList = if (cleanExamId != null) {
+                (selectedExamIds + cleanExamId).filter { it.isNotBlank() }.distinct().take(15)
+            } else {
+                emptyList()
+            }
+            val cleanBranch = if (cleanExamId != null) {
+                primarySubBranch?.trim()?.takeIf { it.isNotEmpty() }?.take(80)
+            } else null
             val updates = mutableMapOf<String, Any>(
-                "primaryExamId" to primaryExamId.take(128),
+                "primaryExamId" to (cleanExamId ?: FieldValue.delete()),
                 "primarySubBranch" to (cleanBranch ?: FieldValue.delete()),
                 "selectedExamIds" to cleanList,
                 "onboardingCompleted" to true,
@@ -589,6 +597,7 @@ class PyqRepository(
                         "active" to exam.active,
                         "subjects" to exam.subjects,
                         "subBranches" to exam.subBranches,
+                        "branchSubjects" to exam.branchSubjects,
                         "language" to exam.language.takeIf { it in listOf("English", "Hindi", "Bilingual") }.orEmpty().ifBlank { "English" },
                         "yearsAvailable" to exam.yearsAvailable,
                         "verifiedPaperCount" to exam.verifiedPaperCount,
@@ -701,8 +710,8 @@ class PyqRepository(
             return Result.failure(IllegalArgumentException("Exam name and short name are required."))
         }
         val cleanLang = if (language in listOf("English", "Hindi", "Bilingual")) language else "English"
-        val cleanSubjects = subjects.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(25)
-        val cleanBranches = subBranches.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(25)
+        val cleanSubjects = ExamCatalogHelper.deduplicateSubjects(subjects).take(40)
+        val cleanBranches = subBranches.map { ExamCatalogHelper.cleanLabel(it) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(25)
         val docId = examIdInput?.trim()?.takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]{1,128}$")) }
             ?: ("exam_" + cleanShort.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "custom" } + "_" + (System.currentTimeMillis() % 100000))
 
@@ -754,7 +763,10 @@ class PyqRepository(
 
     suspend fun updateExamSubBranches(examId: String, subBranches: List<String>): Result<String> {
         requireUserId()
-        val cleanBranches = subBranches.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(25)
+        val cleanBranches = subBranches.map { ExamCatalogHelper.cleanLabel(it) }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .take(25)
         val ref = db.collection("exams").document(examId)
         return try {
             ref.update(
@@ -772,6 +784,144 @@ class PyqRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, ref.path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun updateExamSubjects(
+        exam: Exam,
+        branch: String?,
+        subjects: List<String>
+    ): Result<String> {
+        requireUserId()
+        val cleanSubjects = ExamCatalogHelper.deduplicateSubjects(subjects).take(40)
+        val cleanBranch = branch?.trim()?.takeIf { it.isNotEmpty() }
+        val ref = db.collection("exams").document(exam.id)
+        return try {
+            if (cleanBranch == null) {
+                ref.update(
+                    mapOf(
+                        "subjects" to cleanSubjects,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                Result.success("Updated ${exam.shortName} subjects (${cleanSubjects.size}).")
+            } else {
+                val updatedMap = exam.branchSubjects.toMutableMap()
+                updatedMap[cleanBranch] = cleanSubjects
+                ref.update(
+                    mapOf(
+                        "branchSubjects" to updatedMap,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                Result.success("Updated ${exam.shortName} ($cleanBranch) subjects (${cleanSubjects.size}).")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateExamSubjectChapters(
+        exam: Exam,
+        subjectName: String,
+        chapters: List<String>
+    ): Result<String> {
+        requireUserId()
+        val cleanSubject = ExamCatalogHelper.cleanLabel(subjectName)
+        if (cleanSubject.isBlank()) {
+            return Result.failure(IllegalArgumentException("Select a valid subject first."))
+        }
+        val cleanChapters = ExamCatalogHelper.deduplicateChapters(chapters).take(80)
+        val mapKey = ExamCatalogHelper.sanitizeFirestoreMapKey(cleanSubject)
+        val ref = db.collection("exams").document(exam.id)
+        return try {
+            val updatedMap = exam.subjectChapters
+                .filterKeys { !ExamCatalogHelper.subjectsMatch(it, cleanSubject) }
+                .toMutableMap()
+            if (cleanChapters.isNotEmpty()) {
+                updatedMap[mapKey] = cleanChapters
+            }
+            ref.update(
+                mapOf(
+                    "subjectChapters" to updatedMap,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success("Updated chapters for $cleanSubject (${cleanChapters.size}).")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, ref.path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Non-destructively ensures newly added canonical exams (Class 11 & Class 9 Entrance)
+     * and GATE branch-specific subjects exist in Firestore without overwriting admin customizations.
+     */
+    suspend fun syncMissingCanonicalExamsIfAdmin(existingExams: List<Exam>): Result<Unit> {
+        if (auth.currentUser?.uid == null) return Result.success(Unit)
+        return try {
+            val seedExams = VerifiedCatalogSeed.buildExams()
+            val existingById = existingExams.associateBy { it.id }
+            val batch = db.batch()
+            var ops = 0
+
+            listOf("class_11_entrance", "class_9_entrance").forEach { reqId ->
+                if (reqId !in existingById) {
+                    val exam = seedExams.firstOrNull { it.id == reqId } ?: return@forEach
+                    val ref = db.collection("exams").document(exam.id)
+                    batch.set(
+                        ref,
+                        mapOf(
+                            "name" to exam.name,
+                            "shortName" to exam.shortName,
+                            "category" to exam.category,
+                            "description" to exam.description,
+                            "active" to exam.active,
+                            "subjects" to exam.subjects,
+                            "subBranches" to exam.subBranches,
+                            "branchSubjects" to exam.branchSubjects,
+                            "language" to exam.language,
+                            "yearsAvailable" to exam.yearsAvailable,
+                            "verifiedPaperCount" to exam.verifiedPaperCount,
+                            "verifiedQuestionCount" to exam.verifiedQuestionCount,
+                            "displayOrder" to exam.displayOrder,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    ops++
+                }
+            }
+
+            val existingGate = existingById["gate_cse"]
+            if (existingGate != null && (existingGate.branchSubjects.isEmpty() || existingGate.subBranches.none { it.equals("EEE", ignoreCase = true) })) {
+                val mergedBranches = (existingGate.subBranches + listOf("CSE", "ECE", "EEE", "EE", "ME", "CE", "DA")).distinct().take(25)
+                val mergedMap = com.example.data.model.ExamCatalogHelper.defaultGateBranchSubjects + existingGate.branchSubjects
+                batch.update(
+                    db.collection("exams").document("gate_cse"),
+                    mapOf(
+                        "subBranches" to mergedBranches,
+                        "branchSubjects" to mergedMap,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                ops++
+            }
+
+            if (ops > 0) {
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -936,6 +1086,9 @@ class PyqRepository(
             val stem = stemParts.joinToString(" ").trim()
             if (stem.length >= 5) {
                 val cleanBranch = subBranch?.trim()?.takeIf { it.isNotEmpty() }
+                val knownSubjects = ExamCatalogHelper.resolvedSubjects(exam, cleanBranch)
+                val canonicalSubj = ExamCatalogHelper.resolveCanonicalSubjectName(subj, knownSubjects).take(100)
+                val cleanTopic = ExamCatalogHelper.cleanLabel(topic).ifBlank { "General" }.take(120)
                 result.add(
                     Question(
                         examId = exam.id,
@@ -944,8 +1097,8 @@ class PyqRepository(
                         year = year,
                         shift = "Normal Text Import",
                         subBranch = cleanBranch,
-                        subjectName = subj,
-                        topicName = topic,
+                        subjectName = canonicalSubj,
+                        topicName = cleanTopic,
                         questionNumber = idx + 1,
                         questionText = stem.take(4000),
                         normalizedText = PyqMatcher.normalizeText(stem).take(4000),
@@ -1007,10 +1160,13 @@ class PyqRepository(
                 } else emptyList()
                 val branchFromJson = obj.optString("subBranch", "").trim().takeIf { it.isNotEmpty() }
                     ?: subBranch?.trim()?.takeIf { it.isNotEmpty() }
-                val subjectName = obj.optString("subjectName", obj.optString("subject", exam.subjects.firstOrNull() ?: "General"))
-                    .trim().ifBlank { "General" }.take(100)
-                val topicName = obj.optString("topicName", obj.optString("topic", "General"))
-                    .trim().ifBlank { "General" }.take(120)
+                val knownSubjects = ExamCatalogHelper.resolvedSubjects(exam, branchFromJson)
+                val rawSubject = obj.optString("subjectName", obj.optString("subject", knownSubjects.firstOrNull() ?: "General"))
+                val subjectName = ExamCatalogHelper.resolveCanonicalSubjectName(rawSubject, knownSubjects)
+                    .ifBlank { "General" }.take(100)
+                val topicName = ExamCatalogHelper.cleanLabel(
+                    obj.optString("topicName", obj.optString("topic", "General"))
+                ).ifBlank { "General" }.take(120)
                 val officialAnswer = obj.optString("officialAnswer", obj.optString("answer", "A"))
                     .trim().ifBlank { "A" }.take(500)
                 val verifiedSolution = obj.optString(
@@ -1185,6 +1341,27 @@ class PyqRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteQuestionsBulk(questionIds: List<String>): Result<Int> {
+        requireUserId()
+        val uniqueIds = questionIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (uniqueIds.isEmpty()) return Result.success(0)
+        return try {
+            uniqueIds.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { qId ->
+                    batch.delete(db.collection("questions").document(qId))
+                }
+                batch.commit().await()
+            }
+            Result.success(uniqueIds.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "questions")
             Result.failure(e)
         }
     }

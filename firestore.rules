@@ -74,9 +74,11 @@ service cloud.firestore {
              data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
              data.description is string && data.description.size() <= 500 &&
              data.active is bool &&
-             data.subjects is list && data.subjects.size() <= 25 &&
+             data.subjects is list && data.subjects.size() <= 40 &&
              (data.subjects.size() == 0 || data.subjects[0] is string) &&
              (!('subBranches' in data) || (data.subBranches is list && data.subBranches.size() <= 25 && (data.subBranches.size() == 0 || data.subBranches[0] is string))) &&
+             (!('branchSubjects' in data) || (data.branchSubjects is map && data.branchSubjects.size() <= 30)) &&
+             (!('subjectChapters' in data) || (data.subjectChapters is map && data.subjectChapters.size() <= 100)) &&
              (!('language' in data) || (data.language is string && data.language in ['English', 'Hindi', 'Bilingual'])) &&
              data.yearsAvailable is list && data.yearsAvailable.size() <= 40 &&
              (data.yearsAvailable.size() == 0 || data.yearsAvailable[0] is int) &&
@@ -227,11 +229,11 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.active == true || isAdmin());
       allow create: if isAdmin() && isValidId(examId) &&
                        incoming().keys().hasAll(['name', 'shortName', 'category', 'description', 'active', 'subjects', 'yearsAvailable', 'verifiedPaperCount', 'verifiedQuestionCount', 'displayOrder', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'shortName', 'category', 'description', 'active', 'subjects', 'subBranches', 'language', 'yearsAvailable', 'verifiedPaperCount', 'verifiedQuestionCount', 'displayOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'shortName', 'category', 'description', 'active', 'subjects', 'subBranches', 'branchSubjects', 'subjectChapters', 'language', 'yearsAvailable', 'verifiedPaperCount', 'verifiedQuestionCount', 'displayOrder', 'createdAt', 'updatedAt']) &&
                        isValidExam(incoming());
       allow update: if isSignedIn() && isValidId(examId) && isValidExam(incoming()) && isAdmin() &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortName', 'category', 'description', 'active', 'subjects', 'subBranches', 'language', 'yearsAvailable', 'verifiedPaperCount', 'verifiedQuestionCount', 'displayOrder', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortName', 'category', 'description', 'active', 'subjects', 'subBranches', 'branchSubjects', 'subjectChapters', 'language', 'yearsAvailable', 'verifiedPaperCount', 'verifiedQuestionCount', 'displayOrder', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(examId);
     }
 

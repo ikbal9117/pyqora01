@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,14 +34,17 @@ import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -50,6 +54,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,17 +74,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.model.Attempt
 import com.example.data.model.Bookmark
 import com.example.data.model.Exam
+import com.example.data.model.ExamCatalogHelper
 import com.example.data.model.Question
 import com.example.data.model.StudyNote
 import com.example.data.model.UserProfile
@@ -103,7 +112,10 @@ fun ProfileAndLibraryScreen(
     bookmarks: List<Bookmark>,
     notes: List<StudyNote>,
     isAdmin: Boolean,
+    isDarkTheme: Boolean,
+    onSetDarkTheme: (Boolean) -> Unit,
     onChangeExamPreferences: () -> Unit,
+    onSelectSubBranch: (examId: String, branch: String) -> Unit,
     onOpenIntelligence: () -> Unit,
     onOpenAdminConsole: () -> Unit,
     onOpenQuestion: (Question, List<Question>) -> Unit,
@@ -116,7 +128,6 @@ fun ProfileAndLibraryScreen(
     var activeView by rememberSaveable(initialSubTab) { mutableIntStateOf(initialSubTab.coerceIn(0, 4)) }
     var bookmarkExamFilter by rememberSaveable { mutableStateOf("All") }
     var noteSearch by rememberSaveable { mutableStateOf("") }
-    var showAllProgressSubjects by rememberSaveable { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf<StudyNote?>(null) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showPlanDialog by remember { mutableStateOf(false) }
@@ -125,22 +136,24 @@ fun ProfileAndLibraryScreen(
         BackHandler { activeView = 0 }
     }
 
-    val activeExam = exams.firstOrNull { it.id == profile?.primaryExamId } ?: exams.firstOrNull()
+    val activeExam = remember(exams, profile?.primaryExamId) {
+        if (profile?.primaryExamId.isNullOrBlank()) null
+        else exams.firstOrNull { it.id == profile?.primaryExamId }
+    }
     val examId = activeExam?.id.orEmpty()
-    val examShort = activeExam?.shortName ?: "Exam"
+    val examShort = activeExam?.shortName ?: "All Exams"
+    val availableBranches = remember(activeExam) { ExamCatalogHelper.resolvedSubBranches(activeExam) }
     val activeSubBranch = profile?.primarySubBranch?.takeIf { b ->
-        b.isNotBlank() && (activeExam?.subBranches?.contains(b) == true)
+        b.isNotBlank() && availableBranches.any { it.equals(b, ignoreCase = true) }
     }
     val examDisplay = if (!activeSubBranch.isNullOrBlank()) "$examShort • $activeSubBranch" else examShort
     val targetYear = profile?.targetExamDate?.take(4)?.ifBlank { "2027" } ?: "2027"
 
+    var showAllProgressSubjects by rememberSaveable(examId, activeSubBranch) { mutableStateOf(false) }
+
     val examQuestions = remember(questions, examId, activeSubBranch) {
         questions.filter { q ->
-            val matchExam = examId.isBlank() || q.examId == examId
-            val matchBranch = activeSubBranch.isNullOrBlank() ||
-                q.subBranch.isNullOrBlank() ||
-                q.subBranch.equals(activeSubBranch, ignoreCase = true)
-            matchExam && matchBranch
+            ExamCatalogHelper.matchesExamAndBranch(q, examId.takeIf { it.isNotBlank() }, activeSubBranch)
         }
     }
     val examAttempts = remember(attempts, examId) {
@@ -152,8 +165,12 @@ fun ProfileAndLibraryScreen(
     val correctAttempts = examAttempts.count { it.correct }
     val accuracyPercent = if (totalAttempts > 0) (correctAttempts * 100) / totalAttempts else 0
 
-    val subjectBreakdown = remember(activeExam, examQuestions, examAttempts, solvedIds) {
-        val subjects = (activeExam?.subjects.orEmpty() + examQuestions.map { it.subjectName })
+    val resolvedSubjects = remember(activeExam, activeSubBranch) {
+        ExamCatalogHelper.resolvedSubjects(activeExam, activeSubBranch)
+    }
+
+    val subjectBreakdown = remember(resolvedSubjects, examQuestions, examAttempts, solvedIds) {
+        val subjects = (resolvedSubjects + examQuestions.map { it.subjectName })
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         subjects.map { subj ->
             val subjQs = examQuestions.filter { it.subjectName.equals(subj, ignoreCase = true) }
@@ -276,6 +293,260 @@ fun ProfileAndLibraryScreen(
                                     contentDescription = "Change Exam",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+
+                        // Graphical Active Exam & Branch Banner Card
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable(onClick = onChangeExamPreferences)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(112.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(
+                                            id = activeExam?.let { ExamCatalogHelper.thumbnailFor(it) }
+                                                ?: R.drawable.img_cat_central
+                                        ),
+                                        contentDescription = "Active exam banner",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    colors = listOf(
+                                                        Color.Black.copy(alpha = 0.80f),
+                                                        Color.Black.copy(alpha = 0.52f),
+                                                        Color.Black.copy(alpha = 0.25f)
+                                                    )
+                                                )
+                                            )
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (activeExam != null) {
+                                                    ExamCatalogHelper.categoryGroupFor(activeExam).label
+                                                } else {
+                                                    "All Exams Catalog Mode"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.85f)
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = examDisplay,
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = if (activeExam != null) {
+                                                    "${resolvedSubjects.size} subjects • ${examQuestions.size} PYQs"
+                                                } else {
+                                                    "Tap to choose a primary exam & branch"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.88f)
+                                            )
+                                        }
+                                        Surface(
+                                            color = Color.White.copy(alpha = 0.22f),
+                                            shape = RoundedCornerShape(999.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = "Change",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Sub-Branch Selector (Exclusive to Profile — updates subjects across the whole app)
+                        if (activeExam != null && availableBranches.isNotEmpty()) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${activeExam.shortName} Sub-Branch",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = activeSubBranch ?: "Select branch",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(availableBranches, key = { it }) { branch ->
+                                                val selected = branch.equals(activeSubBranch, ignoreCase = true)
+                                                FilterChip(
+                                                    selected = selected,
+                                                    onClick = {
+                                                        if (!selected) {
+                                                            onSelectSubBranch(activeExam.id, branch)
+                                                        }
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = branch,
+                                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                        )
+                                                    },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                                    ),
+                                                    modifier = Modifier.testTag("profile_sub_branch_${branch.lowercase().replace(" ", "_")}")
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Appearance: Light & Dark Mode Toggle
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Appearance",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (!isDarkTheme) MaterialTheme.colorScheme.primary else pyqColors.subtleSurface,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (!isDarkTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { onSetDarkTheme(false) }
+                                                .testTag("profile_theme_light")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxSize(),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.LightMode,
+                                                    contentDescription = "Light Mode",
+                                                    tint = if (!isDarkTheme) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = "Light",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (!isDarkTheme) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isDarkTheme) MaterialTheme.colorScheme.primary else pyqColors.subtleSurface,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isDarkTheme) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { onSetDarkTheme(true) }
+                                                .testTag("profile_theme_dark")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxSize(),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DarkMode,
+                                                    contentDescription = "Dark Mode",
+                                                    tint = if (isDarkTheme) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = "Dark",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isDarkTheme) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -407,8 +678,8 @@ fun ProfileAndLibraryScreen(
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = 16.dp))
                                     ProfileMenuRow(
                                         icon = Icons.Rounded.Tune,
-                                        label = "Change Exam",
-                                        trailingText = examShort,
+                                        label = "Change Exam & Branch",
+                                        trailingText = examDisplay,
                                         onClick = onChangeExamPreferences,
                                         testTag = "profile_change_exam_button"
                                     )
@@ -474,7 +745,7 @@ fun ProfileAndLibraryScreen(
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Text(
-                                        text = "$examShort Subject-wise Progress",
+                                        text = "$examDisplay Subject-wise Progress",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )

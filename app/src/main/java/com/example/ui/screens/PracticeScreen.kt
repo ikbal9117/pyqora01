@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -34,7 +42,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,9 +53,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,14 +68,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AiExplanationResult
 import com.example.data.model.Attempt
 import com.example.data.model.Bookmark
 import com.example.data.model.Exam
+import com.example.data.model.ExamCatalogHelper
 import com.example.data.model.PracticeConfig
 import com.example.data.model.PracticeSessionState
 import com.example.data.model.Question
@@ -83,8 +101,12 @@ fun PracticeScreen(
     defaultSubBranch: String?,
     session: PracticeSessionState?,
     isLoading: Boolean,
+    explanationCache: Map<String, AiExplanationResult>,
+    isExplanationLoading: Boolean,
+    explanationError: String?,
     checkAnswerCorrect: (Question, String) -> Boolean,
-    onChangeExam: () -> Unit,
+    onRequestAiExplanation: (Question) -> Unit,
+    onDiscussWithAi: (Question) -> Unit,
     onStartPractice: (PracticeConfig) -> Unit,
     onSelectAnswer: (questionId: String, answer: String) -> Unit,
     onNavigateIndex: (Int) -> Unit,
@@ -106,7 +128,12 @@ fun PracticeScreen(
         } else {
             PracticeRunnerView(
                 session = session,
+                explanationCache = explanationCache,
+                isExplanationLoading = isExplanationLoading,
+                explanationError = explanationError,
                 checkAnswerCorrect = checkAnswerCorrect,
+                onRequestAiExplanation = onRequestAiExplanation,
+                onDiscussWithAi = onDiscussWithAi,
                 onSelectAnswer = onSelectAnswer,
                 onNavigateIndex = onNavigateIndex,
                 onFinishSession = onFinishSession,
@@ -124,7 +151,6 @@ fun PracticeScreen(
         defaultExamId = defaultExamId,
         defaultSubBranch = defaultSubBranch,
         isLoading = isLoading,
-        onChangeExam = onChangeExam,
         onStartPractice = onStartPractice
     )
 }
@@ -138,17 +164,30 @@ private fun PracticeBuilderView(
     defaultExamId: String?,
     defaultSubBranch: String?,
     isLoading: Boolean,
-    onChangeExam: () -> Unit,
     onStartPractice: (PracticeConfig) -> Unit
 ) {
     val pyqColors = LocalPyqColors.current
-    val activeExam = remember(exams, defaultExamId) {
-        exams.firstOrNull { it.id == defaultExamId } ?: exams.firstOrNull()
+    val isAllExamsProfile = defaultExamId.isNullOrBlank()
+
+    // Strictly follow the Exam & Sub-Branch set in Profile (no inline exam/branch switching here)
+    val activeExam = remember(exams, defaultExamId, questions) {
+        if (!defaultExamId.isNullOrBlank()) {
+            exams.firstOrNull { it.id == defaultExamId }
+        } else {
+            exams.firstOrNull { ex -> questions.any { it.examId == ex.id } } ?: exams.firstOrNull()
+        }
     }
     val selectedExamId = activeExam?.id.orEmpty()
-    val activeBranch = defaultSubBranch?.takeIf { b -> activeExam?.subBranches?.contains(b) == true }
+    val availableBranches = remember(activeExam) { ExamCatalogHelper.resolvedSubBranches(activeExam) }
+    val activeBranch = remember(defaultSubBranch, availableBranches) {
+        if (availableBranches.isEmpty()) null
+        else defaultSubBranch?.takeIf { b ->
+            b.isNotBlank() && availableBranches.any { it.equals(b, ignoreCase = true) }
+        }?.let { b -> availableBranches.firstOrNull { it.equals(b, ignoreCase = true) } ?: b }
+            ?: availableBranches.firstOrNull()
+    }
 
-    // Exact 5 dropdown filters from user reference:
+    // Exact 5 dropdown filters:
     // Row 1: All subjects | All chapters
     // Row 2: All types    | All years   | All status
     var selectedSubject by rememberSaveable(selectedExamId, activeBranch) { mutableStateOf("All subjects") }
@@ -164,8 +203,7 @@ private fun PracticeBuilderView(
 
     val examQuestions = remember(selectedExamId, activeBranch, questions) {
         questions.filter { q ->
-            (selectedExamId.isBlank() || q.examId == selectedExamId) &&
-                (activeBranch.isNullOrBlank() || q.subBranch.isNullOrBlank() || q.subBranch.equals(activeBranch, ignoreCase = true))
+            ExamCatalogHelper.matchesExamAndBranch(q, selectedExamId, activeBranch)
         }
     }
 
@@ -175,14 +213,25 @@ private fun PracticeBuilderView(
     }
     val bookmarkedIds = remember(bookmarks) { bookmarks.map { it.questionId }.toSet() }
 
-    val subjectOptions = remember(activeExam, examQuestions) {
-        listOf("All subjects") + (activeExam?.subjects.orEmpty() + examQuestions.map { it.subjectName })
-            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val resolvedBranchSubjects = remember(activeExam, activeBranch) {
+        ExamCatalogHelper.resolvedSubjects(activeExam, activeBranch)
     }
-    val chapterOptions = remember(examQuestions, selectedSubject) {
-        val scoped = if (selectedSubject == "All subjects") examQuestions
-        else examQuestions.filter { it.subjectName.equals(selectedSubject, ignoreCase = true) }
-        listOf("All chapters") + scoped.map { it.topicName }.filter { it.isNotBlank() }.distinct().sorted()
+    val subjectOptions = remember(resolvedBranchSubjects, examQuestions) {
+        listOf("All subjects") + ExamCatalogHelper.deduplicateSubjects(
+            resolvedBranchSubjects + examQuestions.map { it.subjectName }
+        )
+    }
+
+    LaunchedEffect(selectedExamId, activeBranch, subjectOptions) {
+        if (selectedSubject != "All subjects" && subjectOptions.none { ExamCatalogHelper.subjectsMatch(it, selectedSubject) }) {
+            selectedSubject = "All subjects"
+            selectedChapter = "All chapters"
+        }
+    }
+
+    val chapterOptions = remember(activeExam, examQuestions, selectedSubject) {
+        val subjFilter = if (selectedSubject == "All subjects") null else selectedSubject
+        listOf("All chapters") + ExamCatalogHelper.resolvedChapters(activeExam, subjFilter, examQuestions).sorted()
     }
     val typeOptions = remember { listOf("All types", "MCQ", "MSQ", "NUMERICAL", "TEXT") }
     val yearOptions = remember(examQuestions, activeExam) {
@@ -198,8 +247,8 @@ private fun PracticeBuilderView(
         solvedIds, incorrectIds, bookmarkedIds
     ) {
         examQuestions.count { q ->
-            (selectedSubject == "All subjects" || q.subjectName.equals(selectedSubject, ignoreCase = true)) &&
-                (selectedChapter == "All chapters" || q.topicName.equals(selectedChapter, ignoreCase = true)) &&
+            (selectedSubject == "All subjects" || ExamCatalogHelper.subjectsMatch(q.subjectName, selectedSubject)) &&
+                (selectedChapter == "All chapters" || ExamCatalogHelper.chaptersMatch(q.topicName, selectedChapter)) &&
                 (selectedType == "All types" || q.questionType.equals(selectedType, ignoreCase = true)) &&
                 (selectedYearInt == null || q.year == selectedYearInt) &&
                 when (selectedStatus) {
@@ -225,39 +274,85 @@ private fun PracticeBuilderView(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Graphical Practice Header Banner
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "$headerExamLabel Practice",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Filter PYQs and start a focused practice session.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(
-                        onClick = onChangeExam,
-                        modifier = Modifier.testTag("practice_change_exam_button")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(126.dp)
                     ) {
-                        Text(
-                            text = "Change Exam",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
+                        if (activeExam != null) {
+                            Image(
+                                painter = painterResource(id = ExamCatalogHelper.thumbnailFor(activeExam)),
+                                contentDescription = "${activeExam.name} banner",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.80f),
+                                            Color.Black.copy(alpha = 0.56f),
+                                            Color.Black.copy(alpha = 0.32f)
+                                        )
+                                    )
+                                )
                         )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = if (isAllExamsProfile) "All Exams Mode" else (activeExam?.let { ExamCatalogHelper.categoryGroupFor(it).shortLabel } ?: "Practice"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Column {
+                                Text(
+                                    text = "$headerExamLabel Practice",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "${resolvedBranchSubjects.size} subjects • ${examQuestions.size} verified PYQs • Change Exam/Branch in Profile",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // 2-Row Compact Dropdown Filter Bar (Matching User Reference Image)
+            // 2-Row Compact Dropdown Filter Bar
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -339,12 +434,20 @@ private fun PracticeBuilderView(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(5, 10, 20).forEach { cnt ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(5, 10, 20, 0).forEach { cnt ->
+                                    val labelText = if (cnt == 0) "All" else "$cnt"
+                                    val tagSuffix = if (cnt == 0) "all" else "$cnt"
                                     FilterChip(
                                         selected = questionCount == cnt,
                                         onClick = { questionCount = cnt },
-                                        label = { Text("$cnt") }
+                                        label = {
+                                            Text(
+                                                text = labelText,
+                                                fontWeight = if (questionCount == cnt) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("practice_count_$tagSuffix")
                                     )
                                 }
                             }
@@ -463,9 +566,17 @@ private fun PracticeBuilderView(
                                 .height(48.dp)
                                 .testTag("start_verified_practice_button")
                         ) {
+                            val selectedLaunchCount = if (questionCount == 0) matchingVerifiedCount else minOf(questionCount, matchingVerifiedCount)
                             Icon(Icons.Rounded.PlayArrow, contentDescription = "Start Verified PYQ Practice")
                             Spacer(Modifier.width(8.dp))
-                            Text("Start Practice", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (questionCount == 0 && matchingVerifiedCount > 0) {
+                                    "Start Practice (All $selectedLaunchCount)"
+                                } else {
+                                    "Start Practice"
+                                },
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -498,7 +609,7 @@ private fun PracticeBuilderView(
                                         subjectName = selectedSubject,
                                         topicName = selectedChapter,
                                         questionTypeFilter = "MCQ",
-                                        questionCount = questionCount.coerceAtMost(5),
+                                        questionCount = if (questionCount == 0) 5 else questionCount.coerceIn(1, 5),
                                         timedMode = timedMode,
                                         durationMinutes = durationMinutes,
                                         immediateFeedback = immediateFeedback,
@@ -608,7 +719,12 @@ private fun PracticeFilterDropdown(
 @Composable
 private fun PracticeRunnerView(
     session: PracticeSessionState,
+    explanationCache: Map<String, AiExplanationResult>,
+    isExplanationLoading: Boolean,
+    explanationError: String?,
     checkAnswerCorrect: (Question, String) -> Boolean,
+    onRequestAiExplanation: (Question) -> Unit,
+    onDiscussWithAi: (Question) -> Unit,
     onSelectAnswer: (String, String) -> Unit,
     onNavigateIndex: (Int) -> Unit,
     onFinishSession: () -> Unit,
@@ -619,6 +735,16 @@ private fun PracticeRunnerView(
     val currentAnswer = session.answers[question.id].orEmpty()
     val isEvaluated = session.submittedQuestionIds.contains(question.id)
     var numericalDraft by remember(question.id) { mutableStateOf(currentAnswer) }
+    var activeTab by rememberSaveable(question.id) { mutableIntStateOf(0) } // 0 = Question, 1 = AI Explanation
+
+    val aiExplanation = explanationCache[question.id]
+
+    // Automatically request AI explanation when user switches to AI Explanation tab
+    LaunchedEffect(activeTab, question.id) {
+        if (activeTab == 1 && aiExplanation == null && !isExplanationLoading) {
+            onRequestAiExplanation(question)
+        }
+    }
 
     val timeDisplay = remember(session.elapsedSeconds, session.config.timedMode, session.config.durationMinutes) {
         val secs = if (session.config.timedMode) {
@@ -644,14 +770,16 @@ private fun PracticeRunnerView(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Question ${session.currentIndex + 1} of ${session.questions.size}",
+                        text = "${question.examShortName} ${question.year} • Q ${session.currentIndex + 1}/${session.questions.size}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     VerificationBadge(
                         isOfficialVerified = !session.isAiGeneratedPractice,
-                        label = if (session.isAiGeneratedPractice) "AI Practice" else "${question.examShortName} ${question.year} PYQ"
+                        label = if (session.isAiGeneratedPractice) "AI Practice" else "Verified Official PYQ"
                     )
                 }
                 Surface(
@@ -676,147 +804,325 @@ private fun PracticeRunnerView(
                     .height(4.dp)
             )
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            // Always-accessible Early Completion Strip with live answered counter
+            val answeredCount = remember(session.answers, session.questions) {
+                session.questions.count { !session.answers[it.id].isNullOrBlank() }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Answered: $answeredCount / ${session.questions.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        color = pyqColors.emeraldContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, VerifiedEmerald.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onFinishSession)
+                            .testTag("practice_finish_early_button")
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DoneAll,
+                                contentDescription = "Finish and View Score",
+                                tint = pyqColors.onEmeraldContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "${question.subjectName} • ${question.topicName} • ${question.difficulty}",
+                                text = "Finish & View Score",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontWeight = FontWeight.Bold,
+                                color = pyqColors.onEmeraldContainer
                             )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = question.questionText,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-
-                if (question.questionType == "NUMERICAL" || question.options.isEmpty()) {
-                    item {
-                        OutlinedTextField(
-                            value = numericalDraft,
-                            onValueChange = { numericalDraft = it },
-                            label = { Text("Enter Numerical / Short Answer") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("practice_numerical_input")
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = { onSelectAnswer(question.id, numericalDraft.trim()) },
-                            enabled = numericalDraft.isNotBlank(),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier.testTag("practice_save_numerical_button")
-                        ) {
-                            Text(if (session.config.immediateFeedback) "Check Answer" else "Save Answer")
-                        }
-                    }
-                } else {
-                    items(question.options.indices.toList(), key = { "${question.id}_$it" }) { idx ->
-                        val option = question.options[idx]
-                        val keyChar = option.take(1).uppercase()
-                        val selected = if (question.questionType == "MSQ") {
-                            currentAnswer.split(",").map { it.trim() }.contains(keyChar)
-                        } else {
-                            currentAnswer.equals(keyChar, ignoreCase = true)
-                        }
-                        val isCorrectOption = question.officialAnswer.uppercase()
-                            .split(",").map { it.trim() }.contains(keyChar)
-
-                        val borderColor = when {
-                            isEvaluated && isCorrectOption -> VerifiedEmerald
-                            isEvaluated && selected && !isCorrectOption -> ErrorCoral
-                            selected -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-                        val bgColor = when {
-                            isEvaluated && isCorrectOption -> pyqColors.emeraldContainer
-                            isEvaluated && selected && !isCorrectOption -> pyqColors.coralContainer
-                            selected -> pyqColors.selectedCardBg
-                            else -> MaterialTheme.colorScheme.surface
-                        }
-                        val textColor = when {
-                            isEvaluated && isCorrectOption -> pyqColors.onEmeraldContainer
-                            isEvaluated && selected && !isCorrectOption -> pyqColors.onCoralContainer
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-
-                        Surface(
-                            color = bgColor,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(if (selected || (isEvaluated && isCorrectOption)) 1.5.dp else 1.dp, borderColor),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("practice_option_$idx")
-                                .clickable {
-                                    val nextAns = if (question.questionType == "MSQ") {
-                                        val set = currentAnswer.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
-                                        if (set.contains(keyChar)) set.remove(keyChar) else set.add(keyChar)
-                                        set.sorted().joinToString(",")
-                                    } else keyChar
-                                    onSelectAnswer(question.id, nextAns)
-                                }
-                        ) {
-                            Text(
-                                text = option,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = textColor,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (isEvaluated && currentAnswer.isNotBlank()) {
-                    item {
-                        val correct = checkAnswerCorrect(question, currentAnswer)
-                        Surface(
-                            color = if (correct) pyqColors.emeraldContainer else pyqColors.coralContainer,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = if (correct) "Correct! Official Key: ${question.officialAnswer}" else "Incorrect. Official Key: ${question.officialAnswer}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (correct) pyqColors.onEmeraldContainer else pyqColors.onCoralContainer
-                                )
-                                if (question.verifiedSolution.isNotBlank()) {
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = question.verifiedSolution,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (correct) pyqColors.onEmeraldContainer else pyqColors.onCoralContainer
-                                    )
-                                }
-                            }
                         }
                     }
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+            // Matching Question Viewer Tab Strip: Question | AI Explanation
+            TabRow(
+                selectedTabIndex = activeTab,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
+            ) {
+                Tab(
+                    selected = activeTab == 0,
+                    onClick = { activeTab = 0 },
+                    text = {
+                        Text(
+                            text = "Question",
+                            fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    modifier = Modifier.testTag("practice_tab_question")
+                )
+                Tab(
+                    selected = activeTab == 1,
+                    onClick = { activeTab = 1 },
+                    text = {
+                        Text(
+                            text = "AI Explanation",
+                            fontWeight = if (activeTab == 1) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    modifier = Modifier.testTag("practice_tab_ai_explanation")
+                )
+            }
+
+            Box(modifier = Modifier.weight(1f)) {
+                if (activeTab == 0) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = pyqColors.cobaltContainer,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = question.subjectName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = pyqColors.onCobaltContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = pyqColors.subtleSurface,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = question.topicName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = question.questionText,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        if (question.questionType == "NUMERICAL" || question.options.isEmpty()) {
+                            item {
+                                OutlinedTextField(
+                                    value = numericalDraft,
+                                    onValueChange = { numericalDraft = it },
+                                    label = { Text("Enter Numerical Answer") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("practice_numerical_input")
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Button(
+                                    onClick = { onSelectAnswer(question.id, numericalDraft.trim()) },
+                                    enabled = numericalDraft.isNotBlank(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("practice_save_numerical_button")
+                                ) {
+                                    Text(
+                                        text = if (session.config.immediateFeedback) "Check Official Answer" else "Save Answer",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        } else {
+                            items(question.options.indices.toList(), key = { "${question.id}_$it" }) { idx ->
+                                val option = question.options[idx]
+                                val keyChar = option.take(1).uppercase()
+                                val selected = if (question.questionType == "MSQ") {
+                                    currentAnswer.split(",").map { it.trim() }.contains(keyChar)
+                                } else {
+                                    currentAnswer.equals(keyChar, ignoreCase = true)
+                                }
+                                val isCorrectOption = question.officialAnswer.uppercase()
+                                    .split(",").map { it.trim() }.contains(keyChar)
+
+                                val borderColor = when {
+                                    isEvaluated && isCorrectOption -> VerifiedEmerald
+                                    isEvaluated && selected && !isCorrectOption -> ErrorCoral
+                                    selected -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                }
+                                val bgColor = when {
+                                    isEvaluated && isCorrectOption -> pyqColors.emeraldContainer
+                                    isEvaluated && selected && !isCorrectOption -> pyqColors.coralContainer
+                                    selected -> pyqColors.selectedCardBg
+                                    else -> MaterialTheme.colorScheme.surface
+                                }
+                                val textColor = when {
+                                    isEvaluated && isCorrectOption -> pyqColors.onEmeraldContainer
+                                    isEvaluated && selected && !isCorrectOption -> pyqColors.onCoralContainer
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+
+                                Surface(
+                                    color = bgColor,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(if (selected || (isEvaluated && isCorrectOption)) 1.5.dp else 1.dp, borderColor),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("practice_option_$idx")
+                                        .clickable {
+                                            val nextAns = if (question.questionType == "MSQ") {
+                                                val set = currentAnswer.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+                                                if (set.contains(keyChar)) set.remove(keyChar) else set.add(keyChar)
+                                                set.sorted().joinToString(",")
+                                            } else keyChar
+                                            onSelectAnswer(question.id, nextAns)
+                                        }
+                                ) {
+                                    Text(
+                                        text = option,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = textColor,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isEvaluated && currentAnswer.isNotBlank()) {
+                            item {
+                                val correct = checkAnswerCorrect(question, currentAnswer)
+                                Surface(
+                                    color = if (correct) pyqColors.emeraldContainer else pyqColors.coralContainer,
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, (if (correct) VerifiedEmerald else ErrorCoral).copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = if (correct) "Correct! Official Key: ${question.officialAnswer}" else "Incorrect. Official Key: ${question.officialAnswer}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (correct) pyqColors.onEmeraldContainer else pyqColors.onCoralContainer
+                                        )
+                                        if (question.verifiedSolution.isNotBlank()) {
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = question.verifiedSolution,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (correct) pyqColors.onEmeraldContainer else pyqColors.onCoralContainer
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Dedicated Explain with AI + Ask AI action row inside Practice PYQ
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        activeTab = 1
+                                        if (aiExplanation == null && !isExplanationLoading) {
+                                            onRequestAiExplanation(question)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("practice_explain_ai_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = "Explain with AI",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Explain with AI", fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(
+                                    onClick = { onDiscussWithAi(question) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("practice_ask_ai_chat_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Forum,
+                                        contentDescription = "Ask AI",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Ask AI", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    AiExplanationTabContent(
+                        question = question,
+                        explanation = aiExplanation,
+                        isLoading = isExplanationLoading,
+                        error = explanationError,
+                        onRetry = { onRequestAiExplanation(question) },
+                        onDiscussWithAi = { onDiscussWithAi(question) }
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Surface(
-                tonalElevation = 3.dp,
+                tonalElevation = 0.dp,
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -829,34 +1135,52 @@ private fun PracticeRunnerView(
                     OutlinedButton(
                         onClick = { onNavigateIndex(session.currentIndex - 1) },
                         enabled = session.currentIndex > 0,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("practice_prev_button")
                     ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Previous",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
                         Text("Previous")
                     }
                     if (session.currentIndex < session.questions.lastIndex) {
                         Button(
                             onClick = { onNavigateIndex(session.currentIndex + 1) },
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .testTag("practice_next_button")
                         ) {
-                            Text("Next")
+                            Text("Next", fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = "Next",
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     } else {
                         Button(
                             onClick = onFinishSession,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = VerifiedEmerald, contentColor = Color.White),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .testTag("practice_submit_button")
                         ) {
-                            Text("Finish & Score")
+                            Text("Finish & View Score", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -874,12 +1198,32 @@ private fun PracticeResultsView(
     onOpenQuestion: (Question, List<Question>) -> Unit
 ) {
     val total = session.questions.size.coerceAtLeast(1)
-    val correctCount = session.questions.count { q ->
-        checkAnswerCorrect(q, session.answers[q.id].orEmpty())
+    val attemptedQuestions = remember(session.questions, session.answers) {
+        session.questions.filter { !session.answers[it.id].isNullOrBlank() }
     }
-    val incorrectCount = total - correctCount
-    val accuracy = (correctCount * 100) / total
+    val attemptedCount = attemptedQuestions.size
+    val correctCount = remember(attemptedQuestions, session.answers) {
+        attemptedQuestions.count { q -> checkAnswerCorrect(q, session.answers[q.id].orEmpty()) }
+    }
+    val incorrectCount = attemptedCount - correctCount
+    val skippedCount = (total - attemptedCount).coerceAtLeast(0)
+    val accuracy = if (attemptedCount > 0) (correctCount * 100) / attemptedCount else 0
     val timeText = String.format("%02d:%02d", session.elapsedSeconds / 60, session.elapsedSeconds % 60)
+
+    var reviewFilter by rememberSaveable(session.sessionId) {
+        mutableStateOf(if (attemptedCount > 0 && skippedCount > 0) "Attempted" else "All")
+    }
+    val reviewQuestions = remember(session.questions, session.answers, reviewFilter) {
+        when (reviewFilter) {
+            "Attempted" -> session.questions.filter { !session.answers[it.id].isNullOrBlank() }
+            "Incorrect" -> session.questions.filter { q ->
+                val ans = session.answers[q.id].orEmpty()
+                ans.isNotBlank() && !checkAnswerCorrect(q, ans)
+            }
+            "Skipped" -> session.questions.filter { session.answers[it.id].isNullOrBlank() }
+            else -> session.questions
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -916,24 +1260,35 @@ private fun PracticeResultsView(
                 ) {
                     StatMetricCard(
                         title = "Accuracy",
-                        value = "$accuracy%",
-                        subtitle = "$correctCount / $total correct",
+                        value = if (attemptedCount > 0) "$accuracy%" else "—",
+                        subtitle = "$correctCount / $attemptedCount attempted",
                         icon = Icons.Rounded.CheckCircle,
                         accentColor = VerifiedEmerald,
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricCard(
-                        title = "Time Spent",
-                        value = timeText,
-                        subtitle = if (session.config.timedMode) "Timed Mode" else "Untimed",
-                        icon = Icons.Rounded.Timer,
+                        title = "Progress",
+                        value = "$attemptedCount/$total",
+                        subtitle = "$incorrectCount wrong • $skippedCount skipped",
+                        icon = Icons.Rounded.DoneAll,
                         accentColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            if (incorrectCount > 0) {
+            item {
+                StatMetricCard(
+                    title = "Time Spent",
+                    value = timeText,
+                    subtitle = if (session.config.timedMode) "Timed Mode" else "Self-paced untimed",
+                    icon = Icons.Rounded.Timer,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (incorrectCount > 0 || skippedCount > 0) {
                 item {
                     Button(
                         onClick = onRetryIncorrect,
@@ -944,32 +1299,74 @@ private fun PracticeResultsView(
                             .height(50.dp)
                             .testTag("retry_incorrect_button")
                     ) {
-                        Icon(Icons.Rounded.Replay, contentDescription = "Retry incorrect")
+                        Icon(Icons.Rounded.Replay, contentDescription = "Retry questions")
                         Spacer(Modifier.width(8.dp))
-                        Text("Retry $incorrectCount Incorrect Question(s)", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (incorrectCount > 0) {
+                                "Retry $incorrectCount Incorrect Question(s)"
+                            } else {
+                                "Continue $skippedCount Skipped Question(s)"
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
 
             item {
-                Text(
-                    "Detailed Review",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Detailed Review (${reviewQuestions.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val filters = listOf(
+                            "Attempted" to attemptedCount,
+                            "Incorrect" to incorrectCount,
+                            "Skipped" to skippedCount,
+                            "All" to total
+                        )
+                        items(filters, key = { it.first }) { (label, cnt) ->
+                            FilterChip(
+                                selected = reviewFilter == label,
+                                onClick = { reviewFilter = label },
+                                label = { Text("$label ($cnt)") },
+                                modifier = Modifier.testTag("results_filter_${label.lowercase()}")
+                            )
+                        }
+                    }
+                }
             }
 
-            items(session.questions, key = { it.id }) { q ->
+            items(reviewQuestions, key = { it.id }) { q ->
                 val userAns = session.answers[q.id].orEmpty()
-                val correct = checkAnswerCorrect(q, userAns)
+                val isSkipped = userAns.isBlank()
+                val correct = !isSkipped && checkAnswerCorrect(q, userAns)
+                val borderColor = when {
+                    correct -> VerifiedEmerald.copy(alpha = 0.45f)
+                    isSkipped -> MaterialTheme.colorScheme.outlineVariant
+                    else -> ErrorCoral.copy(alpha = 0.45f)
+                }
+                val statusLabel = when {
+                    correct -> "Correct"
+                    isSkipped -> "Skipped"
+                    else -> "Incorrect"
+                }
+                val statusColor = when {
+                    correct -> VerifiedEmerald
+                    isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> ErrorCoral
+                }
+
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, if (correct) VerifiedEmerald.copy(alpha = 0.4f) else ErrorCoral.copy(alpha = 0.4f)),
+                    border = BorderStroke(1.dp, borderColor),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenQuestion(q, session.questions) }
+                        .clickable { onOpenQuestion(q, reviewQuestions) }
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
@@ -980,13 +1377,17 @@ private fun PracticeResultsView(
                             Text(
                                 text = "${q.examShortName} ${q.year} • ${q.topicName}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (correct) "Correct" else "Review",
+                                text = statusLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (correct) VerifiedEmerald else ErrorCoral
+                                color = statusColor
                             )
                         }
                         Text(q.questionText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)

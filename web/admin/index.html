@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PYQora — Admin Content Panel</title>
+  <link rel="icon" type="image/png" href="../favicon.png" />
+  <link rel="apple-touch-icon" href="../logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -91,11 +93,13 @@
       display: inline-flex; align-items: center; gap: 8px;
       color: var(--text); text-decoration: none;
     }
-    .brand-mark {
-      width: 28px; height: 28px; border-radius: 8px;
-      background: var(--primary-soft); border: 1px solid var(--border);
-      color: var(--primary); display: inline-flex; align-items: center; justify-content: center;
-      font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; font-size: 13px;
+    .brand-logo {
+      width: 28px; height: 28px; border-radius: 7px;
+      display: block; object-fit: contain;
+    }
+    .auth-logo {
+      width: 48px; height: 48px; border-radius: 12px;
+      margin: 0 auto 6px; display: block; object-fit: contain;
     }
     .brand-name { font-size: 17px; font-weight: 800; }
     .nav-tabs {
@@ -256,6 +260,37 @@
       line-height: 1.45;
       color: var(--text);
     }
+    .bulk-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--subtle);
+    }
+    .bulk-bar.has-selection {
+      border-color: var(--danger);
+      background: rgba(220, 38, 38, 0.06);
+    }
+    .q-card-selected {
+      border-color: var(--danger) !important;
+      box-shadow: 0 0 0 1px var(--danger);
+    }
+    .q-check {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: var(--danger);
+      flex-shrink: 0;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
     .hidden { display: none !important; }
     .toast {
       position: fixed; bottom: 20px; right: 20px; z-index: 50;
@@ -269,15 +304,15 @@
   <header>
     <div class="brand">
       <a class="brand-link" href="../">
-        <span class="brand-mark" aria-hidden="true">P</span>
+        <img class="brand-logo" src="../logo.png" alt="PYQora logo" />
         <span class="brand-name">PYQora</span>
       </a>
       <span class="badge">Admin</span>
     </div>
     <nav class="nav-tabs" id="adminTabs" aria-label="Admin sections">
       <button class="active" data-tab="import" type="button">Import Questions</button>
-      <button data-tab="exams" type="button">Exams &amp; Sub-Branches</button>
-      <button data-tab="review" type="button">Review Queue</button>
+      <button data-tab="exams" type="button">Exams, Subjects &amp; Chapters</button>
+      <button data-tab="review" type="button">Review &amp; Bulk Delete</button>
     </nav>
     <div class="row">
       <button id="themeBtn" class="small" type="button">Dark Mode</button>
@@ -323,6 +358,22 @@
       isFirebaseConfigured,
       extractConfigFromSnippet
     } from "../firebase-config.js";
+    import {
+      ADMIN_CATEGORY_OPTIONS,
+      categoryGroupFor,
+      cleanLabel,
+      sanitizeFirestoreMapKey,
+      subjectsMatch,
+      chaptersMatch,
+      deduplicateSubjects,
+      deduplicateChapters,
+      resolveCanonicalSubjectName,
+      resolvedSubBranches,
+      resolvedSubjects,
+      configuredChaptersForSubject,
+      resolvedChapters,
+      formatIssueReason
+    } from "../exam-catalog.js";
 
     const BOOTSTRAP_ADMIN_EMAIL = "hatkeboyzktr012@gmail.com";
 
@@ -337,8 +388,20 @@
       importMode: "text", // text | json | single
       selectedExamId: "",
       selectedSubBranch: "",
-      reviewFilter: "pending_review",
+      reviewFilter: "all",
+      reviewExamId: "",
+      reviewSubject: "All Subjects",
+      reviewYear: "All Years",
+      reviewChapter: "All Chapters",
+      reviewBadFormatOnly: false,
+      reviewSearch: "",
+      selectedQuestionIds: new Set(),
+      bulkBusy: false,
       showConfig: false,
+      // Per-exam subject editor branch scope map: { [examId]: "" | branchName }
+      examSubjectScopes: {},
+      // Per-exam selected subject for chapter management: { [examId]: subjectName }
+      examChapterSubjects: {},
       // JSON file upload state
       jsonFileName: "",
       jsonFileSource: "",
@@ -553,6 +616,9 @@
         const questionText = qParts.join(" ").trim();
         if (questionText.length >= 6) {
           const safeYear = Math.min(2035, Math.max(1950, Number(year) || 2024));
+          const knownSubjs = resolvedSubjects(exam, subBranch || null);
+          const canonicalSubj = resolveCanonicalSubjectName(subject, knownSubjs).slice(0, 100);
+          const cleanTopic = (cleanLabel(topic) || "General").slice(0, 120);
           out.push({
             examId: exam.id,
             examShortName: (exam.shortName || "Exam").slice(0, 30),
@@ -560,8 +626,8 @@
             paperId: `${exam.id}_${safeYear}_text`.replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 120),
             year: safeYear,
             shift: "Normal Text Import",
-            subjectName: (subject || "General").slice(0, 100),
-            topicName: (topic || "General").slice(0, 120),
+            subjectName: canonicalSubj,
+            topicName: cleanTopic,
             questionNumber: Math.min(500, Math.max(1, idx + 1)),
             questionText: questionText.slice(0, 4000),
             normalizedText: normalizeText(questionText),
@@ -784,6 +850,7 @@
     function renderAuthCard() {
       const card = el("div", { class: "card auth-card col" },
         el("div", { class: "auth-header" },
+          el("img", { class: "auth-logo", src: "../logo.png", alt: "PYQora logo" }),
           el("h2", {}, "Admin Sign In"),
           el("p", { class: "muted" }, "Sign in with your administrator Google account, verified Email/Password, or authorized Phone OTP.")
         ),
@@ -874,8 +941,15 @@
 
     function renderImportTab() {
       const targetExam = state.exams.find(e => e.id === state.selectedExamId) || state.exams[0] || null;
+      const targetBranches = resolvedSubBranches(targetExam);
+      const targetSubjects = resolvedSubjects(targetExam, state.selectedSubBranch || null);
       const examSel = el("select", {
-        onChange: (e) => { state.selectedExamId = e.target.value; state.selectedSubBranch = ""; render(); }
+        onChange: (e) => {
+          state.selectedExamId = e.target.value;
+          const nextExam = state.exams.find(x => x.id === e.target.value);
+          state.selectedSubBranch = resolvedSubBranches(nextExam)[0] || "";
+          render();
+        }
       });
       state.exams.forEach(ex => {
         examSel.appendChild(el("option", { value: ex.id, selected: ex.id === targetExam?.id },
@@ -888,12 +962,12 @@
         el("div", { class: "grid-2" },
           examSel,
           (() => {
-            if (!targetExam || !Array.isArray(targetExam.subBranches) || targetExam.subBranches.length === 0) {
+            if (!targetExam || targetBranches.length === 0) {
               return el("div", { class: "field-note" }, "No sub-branches (direct exam)");
             }
-            const bSel = el("select", { onChange: (e) => { state.selectedSubBranch = e.target.value; } });
+            const bSel = el("select", { onChange: (e) => { state.selectedSubBranch = e.target.value; render(); } });
             bSel.appendChild(el("option", { value: "", selected: !state.selectedSubBranch }, "All / Common Sub-Branch"));
-            targetExam.subBranches.forEach(b => bSel.appendChild(el("option", { value: b, selected: state.selectedSubBranch === b }, b)));
+            targetBranches.forEach(b => bSel.appendChild(el("option", { value: b, selected: state.selectedSubBranch === b }, b)));
             return bSel;
           })()
         ),
@@ -915,7 +989,7 @@
 
       if (state.importMode === "text") {
         const yIn = el("input", { value: "2024", placeholder: "Year" });
-        const sIn = el("input", { value: targetExam.subjects?.[0] || "General", placeholder: "Subject" });
+        const sIn = el("input", { value: targetSubjects[0] || "General", placeholder: "Subject" });
         const tIn = el("input", { value: "General", placeholder: "Chapter / Topic" });
         const srcIn = el("input", { value: "Web Normal Text Paste", placeholder: "Source Reference" });
         const txt = el("textarea", {
@@ -925,6 +999,13 @@
           el("h3", {}, "Normal Text Bulk Import (English & हिंदी)"),
           el("p", { class: "muted" }, "Separate questions with a blank line. Supports Q1. / प्रश्न 1., A)-D), Ans:/उत्तर:, Exp:/व्याख्या:, Subject:/विषय:, Topic:/अध्याय:, Year:/वर्ष:."),
           el("div", { class: "grid-2" }, yIn, sIn),
+          targetSubjects.length ? el("div", { class: "row" },
+            ...targetSubjects.map(subj => el("button", {
+              class: "soft small",
+              type: "button",
+              onClick: () => { sIn.value = subj; }
+            }, subj))
+          ) : null,
           el("div", { class: "grid-2" }, tIn, srcIn),
           txt,
           el("button", {
@@ -1070,8 +1151,10 @@
                   const safeYear = Math.min(2035, Math.max(1950, Number(o.year) || 2024));
                   const stem = String(o.questionText || o.question || "").trim();
                   const opts = Array.isArray(o.options) ? o.options.slice(0, 6).map(String) : [];
-                  const subj = String(o.subjectName || o.subject || targetExam.subjects?.[0] || "General").slice(0, 100);
-                  const topic = String(o.topicName || o.topic || "General").slice(0, 120);
+                  const branchVal = state.selectedSubBranch || (o.subBranch ? String(o.subBranch).trim() : "");
+                  const knownSubjs = resolvedSubjects(targetExam, branchVal || null);
+                  const subj = resolveCanonicalSubjectName(o.subjectName || o.subject || knownSubjs[0] || "General", knownSubjs).slice(0, 100);
+                  const topic = (cleanLabel(o.topicName || o.topic) || "General").slice(0, 120);
                   const ans = String(o.officialAnswer || o.answer || "A").slice(0, 500);
                   const sol = String(o.verifiedSolution || o.explanation || o.solution || "").slice(0, 5000);
                   return {
@@ -1118,7 +1201,7 @@
         );
       } else {
         const yIn = el("input", { value: "2024", placeholder: "Year" });
-        const sIn = el("input", { value: targetExam.subjects?.[0] || "General", placeholder: "Subject" });
+        const sIn = el("input", { value: targetSubjects[0] || "General", placeholder: "Subject" });
         const tIn = el("input", { value: "General", placeholder: "Chapter / Topic" });
         const qIn = el("textarea", { placeholder: "Question statement (English or हिंदी)" });
         const optsIn = el("textarea", { placeholder: "A) Option 1\nB) Option 2\nC) Option 3\nD) Option 4" });
@@ -1127,6 +1210,13 @@
         formCard.append(
           el("h3", {}, "Add Single Question"),
           el("div", { class: "grid-2" }, yIn, sIn),
+          targetSubjects.length ? el("div", { class: "row" },
+            ...targetSubjects.map(subj => el("button", {
+              class: "soft small",
+              type: "button",
+              onClick: () => { sIn.value = subj; }
+            }, subj))
+          ) : null,
           el("div", { class: "grid-2" }, tIn, ansIn),
           qIn, optsIn, solIn,
           el("button", {
@@ -1172,33 +1262,112 @@
       return el("div", { class: "col" }, topCard, formCard);
     }
 
+    async function saveExamSubjects(exam, branch, nextSubjects) {
+      const cleanList = deduplicateSubjects(nextSubjects).slice(0, 40);
+      try {
+        if (!branch) {
+          await updateDoc(doc(db, "exams", exam.id), {
+            subjects: cleanList,
+            updatedAt: serverTimestamp()
+          });
+          showToast(`Updated subjects for ${exam.shortName} (${cleanList.length})`);
+        } else {
+          const nextMap = { ...(exam.branchSubjects || {}) };
+          nextMap[branch] = cleanList;
+          await updateDoc(doc(db, "exams", exam.id), {
+            branchSubjects: nextMap,
+            updatedAt: serverTimestamp()
+          });
+          showToast(`Updated subjects for ${exam.shortName} • ${branch} (${cleanList.length})`);
+        }
+      } catch (e) {
+        showToast("Update subjects error: " + e.message);
+      }
+    }
+
+    async function saveExamSubjectChapters(exam, subjectName, nextChapters) {
+      const cleanSubject = cleanLabel(subjectName);
+      if (!cleanSubject) return showToast("Select a subject first.");
+      const cleanList = deduplicateChapters(nextChapters).slice(0, 80);
+      const mapKey = sanitizeFirestoreMapKey(cleanSubject);
+      try {
+        const nextMap = {};
+        for (const [k, v] of Object.entries(exam.subjectChapters || {})) {
+          if (!subjectsMatch(k, cleanSubject)) nextMap[k] = v;
+        }
+        if (cleanList.length > 0) {
+          nextMap[mapKey] = cleanList;
+        }
+        await updateDoc(doc(db, "exams", exam.id), {
+          subjectChapters: nextMap,
+          updatedAt: serverTimestamp()
+        });
+        showToast(`Updated chapters for ${cleanSubject} (${cleanList.length})`);
+      } catch (e) {
+        showToast("Update chapters error: " + e.message);
+      }
+    }
+
+    async function deleteQuestionsBulk(questionIds) {
+      const uniqueIds = [...new Set((questionIds || []).filter(Boolean))];
+      if (!uniqueIds.length) return;
+      state.bulkBusy = true;
+      render();
+      try {
+        const CHUNK_SIZE = 400;
+        for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+          const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+          const batch = writeBatch(db);
+          for (const qId of chunk) {
+            batch.delete(doc(db, "questions", qId));
+          }
+          await batch.commit();
+        }
+        uniqueIds.forEach(id => state.selectedQuestionIds.delete(id));
+        showToast(`Deleted ${uniqueIds.length} question(s) permanently.`);
+      } catch (e) {
+        showToast("Bulk delete failed: " + e.message);
+      } finally {
+        state.bulkBusy = false;
+        render();
+      }
+    }
+
     function renderExamsTab() {
       const nameIn = el("input", { placeholder: "Exam Full Name (e.g. UPPSC PCS (हिंदी))" });
       const shortIn = el("input", { placeholder: "Short Name (e.g. UPPSC हिंदी)" });
-      const catIn = el("input", { value: "State PSC", placeholder: "Category" });
+      const catIn = el("input", { value: "Engineering", placeholder: "Category" });
       const langSel = el("select", {},
         el("option", { value: "English" }, "English"),
         el("option", { value: "Hindi" }, "Hindi (हिंदी)"),
         el("option", { value: "Bilingual" }, "Bilingual")
       );
       const subjIn = el("input", { value: "General Studies, Reasoning, Mathematics", placeholder: "Subjects (comma separated)" });
-      const branchIn = el("input", { placeholder: "Sub-Branches (optional: CSE, ECE — leave blank for direct open)" });
+      const branchIn = el("input", { placeholder: "Sub-Branches (optional: CSE, ECE, EEE — leave blank for direct open)" });
       const descIn = el("input", { placeholder: "Short description" });
 
       const addCard = el("div", { class: "card col" },
         el("h3", {}, "Add Extra Exam (English / हिंदी / Bilingual)"),
         el("div", { class: "row" },
+          el("span", { class: "muted" }, "Category Presets:"),
+          ...ADMIN_CATEGORY_OPTIONS.map(c => el("button", {
+            class: "soft small",
+            type: "button",
+            onClick: () => { catIn.value = c; }
+          }, c))
+        ),
+        el("div", { class: "row" },
           el("span", { class: "muted" }, "Hindi Presets:"),
           el("button", { class: "soft small", onClick: () => {
-            nameIn.value = "UPPSC PCS (हिंदी माध्यम)"; shortIn.value = "UPPSC हिंदी"; catIn.value = "State PSC"; langSel.value = "Hindi";
+            nameIn.value = "UPPSC PCS (हिंदी माध्यम)"; shortIn.value = "UPPSC हिंदी"; catIn.value = "State Level Exams"; langSel.value = "Hindi";
             subjIn.value = "सामान्य अध्ययन, भारतीय राजव्यवस्था, इतिहास, भूगोल, विज्ञान"; branchIn.value = ""; descIn.value = "उत्तर प्रदेश लोक सेवा आयोग पिछले वर्षों के प्रश्न पत्र";
           } }, "UPPSC (हिंदी)"),
           el("button", { class: "soft small", onClick: () => {
-            nameIn.value = "SSC GD कांस्टेबल (हिंदी)"; shortIn.value = "SSC GD हिंदी"; catIn.value = "Government"; langSel.value = "Hindi";
+            nameIn.value = "SSC GD कांस्टेबल (हिंदी)"; shortIn.value = "SSC GD हिंदी"; catIn.value = "Central Level Exams"; langSel.value = "Hindi";
             subjIn.value = "सामान्य हिंदी, गणित, तार्किक क्षमता, सामान्य ज्ञान"; branchIn.value = ""; descIn.value = "कर्मचारी चयन आयोग GD पिछले वर्षों के प्रश्न";
           } }, "SSC GD (हिंदी)"),
           el("button", { class: "soft small", onClick: () => {
-            nameIn.value = "रेलवे RRB NTPC (हिंदी)"; shortIn.value = "RRB हिंदी"; catIn.value = "Railways"; langSel.value = "Hindi";
+            nameIn.value = "रेलवे RRB NTPC (हिंदी)"; shortIn.value = "RRB हिंदी"; catIn.value = "Central Level Exams"; langSel.value = "Hindi";
             subjIn.value = "गणित, सामान्य बुद्धिमत्ता, सामान्य जागरूकता, विज्ञान"; branchIn.value = "CBT-1, CBT-2"; descIn.value = "रेलवे भर्ती बोर्ड NTPC के पुराने प्रश्न";
           } }, "रेलवे NTPC (हिंदी)")
         ),
@@ -1212,8 +1381,8 @@
           onClick: async () => {
             if (!nameIn.value.trim()) return showToast("Enter exam name.");
             const id = slugifyExamId(nameIn.value, shortIn.value);
-            const subjects = subjIn.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 25);
-            const subBranches = branchIn.value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 25);
+            const subjects = deduplicateSubjects(subjIn.value.split(",")).slice(0, 40);
+            const subBranches = [...new Set(branchIn.value.split(",").map(s => cleanLabel(s)).filter(Boolean))].slice(0, 25);
             const existingExam = state.exams.find(e => e.id === id);
             try {
               if (existingExam) {
@@ -1236,6 +1405,8 @@
                   active: true,
                   subjects: subjects.length ? subjects : ["General"],
                   subBranches,
+                  branchSubjects: {},
+                  subjectChapters: {},
                   language: langSel.value,
                   yearsAvailable: [],
                   verifiedPaperCount: 0,
@@ -1254,10 +1425,28 @@
         }, "Add Exam to Catalog")
       );
 
-      const listCol = el("div", { class: "col" }, addCard, el("h3", {}, `Manage Existing Exams & Sub-Branches (${state.exams.length})`));
+      const listCol = el("div", { class: "col" }, addCard, el("h3", {}, `Manage Exams, Branches, Subjects & Chapters (${state.exams.length})`));
       state.exams.forEach(ex => {
-        const branches = Array.isArray(ex.subBranches) ? ex.subBranches : [];
-        const addBrIn = el("input", { placeholder: "New sub-branch (e.g. CSE, ECE)" });
+        const examQs = state.questions.filter(q => q.examId === ex.id);
+        const branches = resolvedSubBranches(ex);
+        if (!(ex.id in state.examSubjectScopes)) {
+          state.examSubjectScopes[ex.id] = branches[0] || "";
+        }
+        const editingScope = branches.includes(state.examSubjectScopes[ex.id]) ? state.examSubjectScopes[ex.id] : "";
+        const currentSubjects = resolvedSubjects(ex, editingScope || null);
+        const rawStoredSubjects = editingScope
+          ? (ex.branchSubjects?.[editingScope] || [])
+          : (ex.subjects || []);
+        const hasDuplicateSubjects = rawStoredSubjects.length > currentSubjects.length;
+
+        if (!state.examChapterSubjects[ex.id] || !currentSubjects.some(s => subjectsMatch(s, state.examChapterSubjects[ex.id]))) {
+          state.examChapterSubjects[ex.id] = currentSubjects[0] || "";
+        }
+        const activeChapSubj = state.examChapterSubjects[ex.id] || "";
+        const configuredChaps = configuredChaptersForSubject(ex, activeChapSubj);
+        const allSubjChaps = activeChapSubj ? resolvedChapters(ex, activeChapSubj, examQs) : [];
+
+        const addBrIn = el("input", { placeholder: "New sub-branch (e.g. CSE, ECE, EEE)" });
         const chips = el("div", { class: "row" });
         branches.forEach(b => {
           chips.appendChild(el("span", { class: "badge" },
@@ -1277,12 +1466,44 @@
           ));
         });
 
+        const addSubjIn = el("input", { placeholder: `Add subject(s) for ${ex.shortName}${editingScope ? " • " + editingScope : ""} (comma separated)` });
+        const subjChips = el("div", { class: "row" });
+        currentSubjects.forEach(subj => {
+          subjChips.appendChild(el("span", { class: "badge" },
+            subj,
+            el("button", {
+              class: "badge-remove",
+              "aria-label": `Remove subject ${subj}`,
+              onClick: () => saveExamSubjects(ex, editingScope || null, currentSubjects.filter(x => !subjectsMatch(x, subj)))
+            }, "×")
+          ));
+        });
+
+        const addChapIn = el("input", { placeholder: `Add chapter(s) for ${activeChapSubj || "subject"} (comma separated)` });
+        const chapChips = el("div", { class: "row" });
+        allSubjChaps.forEach(chap => {
+          const qCount = examQs.filter(q => subjectsMatch(q.subjectName, activeChapSubj) && chaptersMatch(q.topicName, chap)).length;
+          const isCfg = configuredChaps.some(c => chaptersMatch(c, chap));
+          chapChips.appendChild(el("span", { class: "badge" },
+            qCount > 0 ? `${chap} (${qCount})` : chap,
+            el("button", {
+              class: "badge-remove",
+              "aria-label": `Remove chapter ${chap}`,
+              onClick: () => {
+                const base = isCfg ? configuredChaps : allSubjChaps;
+                saveExamSubjectChapters(ex, activeChapSubj, base.filter(c => !chaptersMatch(c, chap)));
+              }
+            }, "×")
+          ));
+        });
+
         listCol.appendChild(el("div", { class: "card col" },
           el("div", { class: "between" },
             el("div", { class: "row" },
               el("strong", {}, ex.name),
+              el("span", { class: "badge" }, categoryGroupFor(ex).shortLabel),
               ex.language && ex.language !== "English" ? el("span", { class: "badge amber" }, ex.language === "Hindi" ? "हिंदी" : ex.language) : null,
-              el("span", { class: "muted" }, branches.length ? `${branches.length} branches` : "Direct open")
+              el("span", { class: "muted" }, `${branches.length ? branches.length + " branches" : "Direct"} • ${currentSubjects.length} subjects`)
             ),
             el("button", {
               class: "danger small",
@@ -1297,16 +1518,18 @@
               }
             }, "Remove Exam")
           ),
+          el("span", { class: "muted", style: "font-weight:600;" }, "Sub-Branches"),
           branches.length ? chips : null,
           el("div", { class: "row" },
             el("div", { class: "flex-1" }, addBrIn),
             el("button", {
               class: "primary small",
               onClick: async () => {
-                const nb = addBrIn.value.trim();
+                const nb = cleanLabel(addBrIn.value);
                 if (!nb) return;
                 try {
                   await updateDoc(doc(db, "exams", ex.id), { subBranches: [...new Set([...branches, nb])].slice(0, 25), updatedAt: serverTimestamp() });
+                  state.examSubjectScopes[ex.id] = nb;
                   addBrIn.value = "";
                   showToast(`Added sub-branch ${nb}`);
                 } catch (e) {
@@ -1314,26 +1537,246 @@
                 }
               }
             }, "Add Branch")
-          )
+          ),
+          el("div", { style: "height:1px; background:var(--border); margin:4px 0;" }),
+          el("div", { class: "between" },
+            el("span", { class: "muted", style: "font-weight:600; color:var(--primary);" },
+              `Subjects for ${ex.shortName}${editingScope ? " • " + editingScope : ""} (${currentSubjects.length})`
+            ),
+            hasDuplicateSubjects ? el("button", {
+              class: "soft small",
+              type: "button",
+              onClick: () => saveExamSubjects(ex, editingScope || null, currentSubjects)
+            }, "Clean Duplicate Subjects") : null
+          ),
+          branches.length ? el("div", { class: "row" },
+            el("button", {
+              class: "small" + (!editingScope ? " active" : ""),
+              type: "button",
+              onClick: () => { state.examSubjectScopes[ex.id] = ""; render(); }
+            }, "Default"),
+            ...branches.map(b => el("button", {
+              class: "small" + (editingScope === b ? " active" : ""),
+              type: "button",
+              onClick: () => { state.examSubjectScopes[ex.id] = b; render(); }
+            }, b))
+          ) : null,
+          currentSubjects.length ? subjChips : el("p", { class: "muted" }, "No subjects yet. Add one below."),
+          el("div", { class: "row" },
+            el("div", { class: "flex-1" }, addSubjIn),
+            el("button", {
+              class: "primary small",
+              type: "button",
+              onClick: async () => {
+                const parts = addSubjIn.value.split(",").map(cleanLabel).filter(Boolean);
+                if (!parts.length) return;
+                await saveExamSubjects(ex, editingScope || null, [...currentSubjects, ...parts]);
+                state.examChapterSubjects[ex.id] = parts[0];
+                addSubjIn.value = "";
+              }
+            }, "Add Subject")
+          ),
+          currentSubjects.length ? el("div", { style: "height:1px; background:var(--border); margin:4px 0;" }) : null,
+          currentSubjects.length ? el("span", { class: "muted", style: "font-weight:600; color:var(--primary);" },
+            `Chapters for ${activeChapSubj} (${allSubjChaps.length})`
+          ) : null,
+          currentSubjects.length ? el("div", { class: "row" },
+            ...currentSubjects.map(subj => el("button", {
+              class: "small" + (subjectsMatch(activeChapSubj, subj) ? " active" : ""),
+              type: "button",
+              onClick: () => { state.examChapterSubjects[ex.id] = subj; render(); }
+            }, subj))
+          ) : null,
+          currentSubjects.length ? (allSubjChaps.length ? chapChips : el("p", { class: "muted" }, `No chapters added for ${activeChapSubj} yet.`)) : null,
+          currentSubjects.length ? el("div", { class: "row" },
+            el("div", { class: "flex-1" }, addChapIn),
+            el("button", {
+              class: "primary small",
+              type: "button",
+              onClick: async () => {
+                const parts = addChapIn.value.split(",").map(cleanLabel).filter(Boolean);
+                if (!parts.length) return;
+                await saveExamSubjectChapters(ex, activeChapSubj, [...configuredChaps, ...parts]);
+                addChapIn.value = "";
+              }
+            }, "Add Chapter")
+          ) : null
         ));
       });
       return listCol;
     }
 
     function renderReviewTab() {
-      const counts = {};
+      // Prune deleted IDs from selection
+      const existingIds = new Set(state.questions.map(q => q.id));
+      for (const id of [...state.selectedQuestionIds]) {
+        if (!existingIds.has(id)) state.selectedQuestionIds.delete(id);
+      }
+
+      const counts = { all: state.questions.length };
       ["pending_review", "verified", "draft", "rejected"].forEach(s => {
         counts[s] = state.questions.filter(q => q.verificationStatus === s).length;
       });
-      const filtered = state.questions.filter(q => q.verificationStatus === state.reviewFilter);
+
+      const examScoped = state.reviewExamId
+        ? state.questions.filter(q => q.examId === state.reviewExamId)
+        : state.questions;
+      const examObj = state.exams.find(e => e.id === state.reviewExamId) || null;
+
+      const subjectOptions = ["All Subjects", ...deduplicateSubjects([
+        ...(examObj ? resolvedSubjects(examObj, null) : []),
+        ...examScoped.map(q => q.subjectName)
+      ])];
+      if (state.reviewSubject !== "All Subjects" && !subjectOptions.some(s => subjectsMatch(s, state.reviewSubject))) {
+        state.reviewSubject = "All Subjects";
+      }
+
+      const subjScoped = state.reviewSubject === "All Subjects"
+        ? examScoped
+        : examScoped.filter(q => subjectsMatch(q.subjectName, state.reviewSubject));
+
+      const yearOptions = ["All Years", ...[...new Set(subjScoped.map(q => q.year).filter(Boolean))].sort((a, b) => b - a).map(String)];
+      if (state.reviewYear !== "All Years" && !yearOptions.includes(state.reviewYear)) {
+        state.reviewYear = "All Years";
+      }
+
+      const chapterOptions = ["All Chapters", ...deduplicateChapters(
+        examObj
+          ? resolvedChapters(examObj, state.reviewSubject === "All Subjects" ? null : state.reviewSubject, subjScoped)
+          : subjScoped.map(q => q.topicName)
+      ).sort()];
+      if (state.reviewChapter !== "All Chapters" && !chapterOptions.some(c => chaptersMatch(c, state.reviewChapter))) {
+        state.reviewChapter = "All Chapters";
+      }
+
+      const qSearchLower = state.reviewSearch.trim().toLowerCase();
+      const baseFiltered = state.questions.filter(q => {
+        if (state.reviewFilter !== "all" && q.verificationStatus !== state.reviewFilter) return false;
+        if (state.reviewExamId && q.examId !== state.reviewExamId) return false;
+        if (state.reviewSubject !== "All Subjects" && !subjectsMatch(q.subjectName, state.reviewSubject)) return false;
+        if (state.reviewYear !== "All Years" && String(q.year) !== state.reviewYear) return false;
+        if (state.reviewChapter !== "All Chapters" && !chaptersMatch(q.topicName, state.reviewChapter)) return false;
+        if (qSearchLower) {
+          const hay = `${q.questionText || ""} ${q.subjectName || ""} ${q.topicName || ""}`.toLowerCase();
+          if (!hay.includes(qSearchLower)) return false;
+        }
+        return true;
+      });
+
+      const badFormatCount = baseFiltered.filter(q => Boolean(formatIssueReason(q))).length;
+      const filtered = state.reviewBadFormatOnly
+        ? baseFiltered.filter(q => Boolean(formatIssueReason(q)))
+        : baseFiltered;
+
+      const selectedCount = state.selectedQuestionIds.size;
+      const selectedInFiltered = filtered.filter(q => state.selectedQuestionIds.has(q.id)).length;
+      const allFilteredSelected = filtered.length > 0 && selectedInFiltered === filtered.length;
+
       const wrap = el("div", { class: "col" });
 
+      // Status chips
       wrap.appendChild(el("div", { class: "row" },
-        ...["pending_review", "verified", "draft", "rejected"].map(s =>
+        ...["all", "pending_review", "verified", "draft", "rejected"].map(s =>
           el("button", {
             class: "small" + (state.reviewFilter === s ? " active" : ""),
             onClick: () => { state.reviewFilter = s; render(); }
-          }, `${s} (${counts[s]})`)
+          }, `${s === "all" ? "All" : s} (${counts[s]})`)
+        )
+      ));
+
+      // Filter Card: Exam, Subject, Year, Chapter, Search, Bad Format Only
+      const examSel = el("select", {
+        onChange: (e) => {
+          state.reviewExamId = e.target.value;
+          state.reviewSubject = "All Subjects";
+          state.reviewYear = "All Years";
+          state.reviewChapter = "All Chapters";
+          render();
+        }
+      },
+        el("option", { value: "", selected: !state.reviewExamId }, "All Exams"),
+        ...state.exams.map(ex => el("option", { value: ex.id, selected: ex.id === state.reviewExamId }, ex.shortName))
+      );
+
+      const subjSel = el("select", {
+        onChange: (e) => {
+          state.reviewSubject = e.target.value;
+          state.reviewChapter = "All Chapters";
+          render();
+        }
+      }, ...subjectOptions.map(s => el("option", { value: s, selected: s === state.reviewSubject }, s)));
+
+      const yearSel = el("select", {
+        onChange: (e) => { state.reviewYear = e.target.value; render(); }
+      }, ...yearOptions.map(y => el("option", { value: y, selected: y === state.reviewYear }, y)));
+
+      const chapSel = el("select", {
+        onChange: (e) => { state.reviewChapter = e.target.value; render(); }
+      }, ...chapterOptions.map(c => el("option", { value: c, selected: c === state.reviewChapter }, c)));
+
+      const searchIn = el("input", {
+        value: state.reviewSearch,
+        placeholder: "Search question text...",
+        onInput: (e) => { state.reviewSearch = e.target.value; render(); }
+      });
+
+      wrap.appendChild(el("div", { class: "card col" },
+        el("div", { class: "between" },
+          el("h3", {}, "Filter Questions (Select by Exam, Subject, Year & Chapter)"),
+          el("button", {
+            class: "soft small",
+            type: "button",
+            onClick: () => {
+              state.reviewExamId = "";
+              state.reviewSubject = "All Subjects";
+              state.reviewYear = "All Years";
+              state.reviewChapter = "All Chapters";
+              state.reviewBadFormatOnly = false;
+              state.reviewSearch = "";
+              render();
+            }
+          }, "Reset Filters")
+        ),
+        el("div", { class: "grid-4" }, examSel, subjSel, yearSel, chapSel),
+        el("div", { class: "row" },
+          el("div", { class: "flex-1" }, searchIn),
+          el("button", {
+            class: "small" + (state.reviewBadFormatOnly ? " active" : ""),
+            type: "button",
+            onClick: () => { state.reviewBadFormatOnly = !state.reviewBadFormatOnly; render(); }
+          }, `Bad Format Only (${badFormatCount})`)
+        )
+      ));
+
+      // Bulk Select & Delete Toolbar
+      wrap.appendChild(el("div", { class: "bulk-bar" + (selectedCount > 0 ? " has-selection" : "") },
+        el("strong", {}, `Showing ${filtered.length} matching • ${selectedCount} selected`),
+        el("div", { class: "row" },
+          el("button", {
+            class: "small",
+            disabled: filtered.length === 0 || state.bulkBusy,
+            onClick: () => {
+              if (allFilteredSelected) {
+                filtered.forEach(q => state.selectedQuestionIds.delete(q.id));
+              } else {
+                filtered.forEach(q => state.selectedQuestionIds.add(q.id));
+              }
+              render();
+            }
+          }, allFilteredSelected ? `Deselect Matching (${filtered.length})` : `Select All Matching (${filtered.length})`),
+          selectedCount > 0 ? el("button", {
+            class: "small",
+            disabled: state.bulkBusy,
+            onClick: () => { state.selectedQuestionIds.clear(); render(); }
+          }, "Clear Selection") : null,
+          el("button", {
+            class: "danger small",
+            disabled: selectedCount === 0 || state.bulkBusy,
+            onClick: async () => {
+              if (!confirm(`Permanently delete ${selectedCount} selected question(s) from Firestore? This cannot be undone.`)) return;
+              await deleteQuestionsBulk([...state.selectedQuestionIds]);
+            }
+          }, state.bulkBusy ? "Deleting..." : `Delete Selected (${selectedCount})`)
         )
       ));
 
@@ -1342,25 +1785,46 @@
           class: "emerald",
           onClick: async () => {
             try {
-              const batch = writeBatch(db);
-              filtered.slice(0, 400).forEach(q => batch.update(doc(db, "questions", q.id), { verificationStatus: "verified", updatedAt: serverTimestamp() }));
-              await batch.commit();
+              const CHUNK = 400;
+              for (let i = 0; i < filtered.length; i += CHUNK) {
+                const batch = writeBatch(db);
+                filtered.slice(i, i + CHUNK).forEach(q => batch.update(doc(db, "questions", q.id), { verificationStatus: "verified", updatedAt: serverTimestamp() }));
+                await batch.commit();
+              }
               showToast(`Approved ${filtered.length} question(s)!`);
             } catch (e) {
               showToast("Approve failed: " + e.message);
             }
           }
-        }, `Approve & Publish All (${filtered.length})`));
+        }, `Approve & Publish All Matching (${filtered.length})`));
       }
 
       if (!filtered.length) {
-        wrap.appendChild(el("div", { class: "card" }, el("p", { class: "muted" }, `No questions in '${state.reviewFilter}'.`)));
+        wrap.appendChild(el("div", { class: "card" }, el("p", { class: "muted" }, "No questions match the current filters.")));
       } else {
         filtered.forEach(q => {
-          wrap.appendChild(el("div", { class: "card col" },
+          const checked = state.selectedQuestionIds.has(q.id);
+          const issue = formatIssueReason(q);
+          const cb = el("input", {
+            type: "checkbox",
+            class: "q-check",
+            "aria-label": `Select question ${q.id}`,
+            onChange: (e) => {
+              if (e.target.checked) state.selectedQuestionIds.add(q.id);
+              else state.selectedQuestionIds.delete(q.id);
+              render();
+            }
+          });
+          cb.checked = checked;
+
+          wrap.appendChild(el("div", { class: "card col" + (checked ? " q-card-selected" : "") },
             el("div", { class: "between" },
-              el("span", { class: "badge" }, `${q.examShortName || ""}${q.subBranch ? " (" + q.subBranch + ")" : ""} ${q.year || ""} • ${q.subjectName || ""} • ${q.topicName || ""}`),
-              el("span", { class: "muted" }, `Key: ${q.officialAnswer || ""}`)
+              el("div", { class: "row" },
+                cb,
+                el("span", { class: "badge" }, `${q.examShortName || ""}${q.subBranch ? " (" + q.subBranch + ")" : ""} ${q.year || ""} • ${q.subjectName || ""} • ${q.topicName || ""}`),
+                issue ? el("span", { class: "badge amber" }, `Format Issue: ${issue}`) : null
+              ),
+              el("span", { class: "muted" }, `${(q.verificationStatus || "").toUpperCase()} • Key: ${q.officialAnswer || ""}`)
             ),
             el("p", {}, q.questionText || ""),
             Array.isArray(q.options) && q.options.length ? el("p", { class: "muted" }, q.options.join("  |  ")) : null,
@@ -1370,9 +1834,17 @@
                 onClick: () => updateDoc(doc(db, "questions", q.id), { verificationStatus: "verified", updatedAt: serverTimestamp() }).catch(e => showToast(e.message))
               }, "Approve") : null,
               q.verificationStatus !== "rejected" ? el("button", {
-                class: "danger small",
+                class: "small",
                 onClick: () => updateDoc(doc(db, "questions", q.id), { verificationStatus: "rejected", updatedAt: serverTimestamp() }).catch(e => showToast(e.message))
-              }, "Reject") : null
+              }, "Reject") : null,
+              el("button", {
+                class: "danger small",
+                disabled: state.bulkBusy,
+                onClick: async () => {
+                  if (!confirm("Delete this question permanently?")) return;
+                  await deleteQuestionsBulk([q.id]);
+                }
+              }, "Delete")
             )
           ));
         });

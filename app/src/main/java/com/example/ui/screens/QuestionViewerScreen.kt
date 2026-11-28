@@ -558,7 +558,7 @@ private fun QuestionTabContent(
 }
 
 @Composable
-private fun AiExplanationTabContent(
+internal fun AiExplanationTabContent(
     question: Question,
     explanation: AiExplanationResult?,
     isLoading: Boolean,

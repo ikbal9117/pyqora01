@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PYQora — Student Practice Portal</title>
+  <link rel="icon" type="image/png" href="../favicon.png" />
+  <link rel="apple-touch-icon" href="../logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -95,11 +97,13 @@
       display: inline-flex; align-items: center; gap: 8px;
       color: var(--text); text-decoration: none;
     }
-    .brand-mark {
-      width: 28px; height: 28px; border-radius: 8px;
-      background: var(--primary-soft); border: 1px solid var(--border);
-      color: var(--primary); display: inline-flex; align-items: center; justify-content: center;
-      font-family: "Plus Jakarta Sans", sans-serif; font-weight: 800; font-size: 13px;
+    .brand-logo {
+      width: 28px; height: 28px; border-radius: 7px;
+      display: block; object-fit: contain;
+    }
+    .auth-logo {
+      width: 48px; height: 48px; border-radius: 12px;
+      margin: 0 auto 6px; display: block; object-fit: contain;
     }
     .brand-name { font-size: 17px; font-weight: 800; }
     .nav-tabs {
@@ -230,15 +234,68 @@
     .badge.amber { background: var(--amber-soft); color: var(--amber-on-soft); border-color: var(--amber-border); }
     .badge.emerald { background: var(--emerald-soft); color: var(--emerald-on-soft); border-color: var(--emerald-border); }
 
-    .exam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-    .exam-card {
-      padding: 16px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--surface); cursor: pointer; display: flex; flex-direction: column; gap: 6px;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
+    .cat-strip {
+      display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px;
+      scrollbar-width: thin;
     }
-    .exam-card:hover { border-color: var(--border-strong); background: var(--subtle); }
+    .cat-strip button { white-space: nowrap; flex-shrink: 0; }
+    .exam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+    .exam-card {
+      border-radius: 14px; border: 1px solid var(--border);
+      background: var(--surface); cursor: pointer; display: flex; flex-direction: column;
+      overflow: hidden;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .exam-card:hover { border-color: var(--primary); transform: translateY(-2px); }
     .exam-card.selected {
-      border: 1.5px solid var(--primary); background: var(--primary-soft); color: var(--primary-on-soft);
+      border: 2px solid var(--primary);
+    }
+    .exam-thumb {
+      position: relative; width: 100%; aspect-ratio: 16 / 10; background: #0f172a; overflow: hidden;
+    }
+    .exam-thumb img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .exam-thumb-scrim {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.12) 40%, rgba(0,0,0,0.82) 100%);
+      display: flex; flex-direction: column; justify-content: space-between; padding: 10px 12px;
+      color: #ffffff;
+    }
+    .exam-thumb-cat {
+      display: inline-block; align-self: flex-start;
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      background: rgba(15, 23, 42, 0.72); color: #ffffff; backdrop-filter: blur(4px);
+    }
+    .exam-thumb-title {
+      font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+      font-size: 17px; font-weight: 800; color: #ffffff; line-height: 1.2;
+    }
+    .exam-card-body {
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1;
+    }
+    .hero-banner {
+      position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--border);
+      min-height: 156px; background: #0f172a;
+    }
+    .hero-banner img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    }
+    .hero-scrim {
+      position: relative; z-index: 1; padding: 20px; min-height: 156px;
+      background: linear-gradient(95deg, rgba(11,17,32,0.88) 0%, rgba(11,17,32,0.68) 60%, rgba(11,17,32,0.42) 100%);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px; color: #ffffff;
+    }
+    .hero-scrim h2, .hero-scrim p { color: #ffffff; }
+    .hero-scrim .muted { color: rgba(255,255,255,0.86); }
+    .hero-pill {
+      display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.18); color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.22); cursor: pointer;
+    }
+    .hero-pill:hover { background: rgba(255,255,255,0.28); }
+    .cat-header {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 6px;
     }
 
     .subject-row {
@@ -304,7 +361,7 @@
   <header>
     <div class="brand">
       <a class="brand-link" href="../">
-        <span class="brand-mark" aria-hidden="true">P</span>
+        <img class="brand-logo" src="../logo.png" alt="PYQora logo" />
         <span class="brand-name">PYQora</span>
       </a>
       <button id="activeExamPill" class="soft small hidden" type="button"></button>
@@ -362,6 +419,16 @@
       isFirebaseConfigured,
       extractConfigFromSnippet
     } from "../firebase-config.js";
+    import {
+      EXAM_CATEGORIES,
+      categoryGroupFor,
+      resolvedSubBranches,
+      resolvedSubjects,
+      deduplicateSubjects,
+      resolvedChapters,
+      subjectsMatch,
+      chaptersMatch
+    } from "../exam-catalog.js";
 
     const state = {
       cfg: loadFirebaseConfig(),
@@ -394,13 +461,17 @@
       fType: "All types",
       fYear: "All years",
       fStatus: "All status",
+      practiceExamId: "",
+      practiceBranch: "",
       // Interactive solver
       activeQuestion: null,
       selectedAnswer: "",
       submitted: false,
-      // Onboarding temp selection
+      // Onboarding & All-Exams catalog state
       pickExamId: null,
-      pickBranch: null
+      pickBranch: null,
+      selectedCategoryId: "all",
+      examSearch: ""
     };
 
     let auth = null;
@@ -738,13 +809,16 @@
 
     function getActiveExam() {
       const pid = state.profile?.primaryExamId;
-      return state.exams.find(e => e.id === pid) || state.exams[0] || null;
+      if (!pid) return null; // All Exams mode when skipped or cleared
+      return state.exams.find(e => e.id === pid) || null;
     }
 
     function getActiveBranch(exam) {
+      if (!exam) return null;
+      const branches = resolvedSubBranches(exam);
       const b = state.profile?.primarySubBranch;
-      if (!b || !exam || !Array.isArray(exam.subBranches)) return null;
-      return exam.subBranches.includes(b) ? b : null;
+      if (!b || !branches.length) return null;
+      return branches.find(x => x.toLowerCase() === b.toLowerCase()) || null;
     }
 
     function getScopedQuestions(exam, branch) {
@@ -761,19 +835,18 @@
       try {
         if (state.profile) {
           const updates = {
-            primaryExamId: exam.id,
-            selectedExamIds: [exam.id],
+            primaryExamId: exam ? exam.id : deleteField(),
+            selectedExamIds: exam ? [exam.id] : [],
             onboardingCompleted: true,
             updatedAt: serverTimestamp(),
-            primarySubBranch: subBranch ? subBranch : deleteField()
+            primarySubBranch: exam && subBranch ? subBranch : deleteField()
           };
           await updateDoc(profRef, updates);
         } else {
           const payload = buildDefaultProfilePayload(state.user, {
-            primaryExamId: exam.id,
-            selectedExamIds: [exam.id],
+            ...(exam ? { primaryExamId: exam.id, selectedExamIds: [exam.id] } : { selectedExamIds: [] }),
             onboardingCompleted: true,
-            ...(subBranch ? { primarySubBranch: subBranch } : {})
+            ...(exam && subBranch ? { primarySubBranch: subBranch } : {})
           });
           await setDoc(profRef, payload);
         }
@@ -782,9 +855,14 @@
         state.fType = "All types";
         state.fYear = "All years";
         state.fStatus = "All status";
+        state.showAllSubjects = false;
+        state.pickExamId = null;
+        state.pickBranch = null;
         state.tab = "home";
         syncNavTabs();
-        showToast(`Active exam set to ${exam.shortName}${subBranch ? " • " + subBranch : ""}`);
+        showToast(exam
+          ? `Active exam set to ${exam.shortName}${subBranch ? " • " + subBranch : ""}`
+          : "Browsing all exams by category");
         render();
       } catch (e) {
         showToast("Could not save exam: " + e.message);
@@ -870,6 +948,7 @@
     function renderAuthCard() {
       const card = el("div", { class: "card auth-card col" },
         el("div", { class: "auth-header" },
+          el("img", { class: "auth-logo", src: "../logo.png", alt: "PYQora logo" }),
           el("h2", {}, "Sign in to PYQora"),
           el("p", { class: "muted" }, "Use Email & Password, Phone OTP, or Google to keep your study progress synced with Android.")
         ),
@@ -985,73 +1064,182 @@
       return card;
     }
 
-    function renderExamPicker() {
-      const chosenExam = state.exams.find(e => e.id === state.pickExamId) || null;
+    function renderGraphicalExamCard(exam, isSelected, onPick) {
+      const cat = categoryGroupFor(exam);
+      const branches = resolvedSubBranches(exam);
+      const subjList = resolvedSubjects(exam, branches[0] || null);
+      const pyqCount = state.questions.filter(q => q.examId === exam.id).length;
+
+      return el("div", {
+        class: "exam-card" + (isSelected ? " selected" : ""),
+        onClick: onPick
+      },
+        el("div", { class: "exam-thumb" },
+          el("img", { src: cat.thumb, alt: `${exam.name} thumbnail`, loading: "lazy" }),
+          el("div", { class: "exam-thumb-scrim" },
+            el("div", { class: "between" },
+              el("span", { class: "exam-thumb-cat" }, cat.shortLabel),
+              exam.language && exam.language !== "English"
+                ? el("span", { class: "badge amber" }, exam.language === "Hindi" ? "हिंदी" : exam.language)
+                : null
+            ),
+            el("div", { class: "exam-thumb-title" }, exam.shortName || exam.name)
+          )
+        ),
+        el("div", { class: "exam-card-body" },
+          el("div", { style: "font-weight:600; font-size:14px; line-height:1.35;" }, exam.name),
+          el("div", { class: "muted", style: "font-size:12px;" },
+            branches.length
+              ? `Branches: ${branches.slice(0, 5).join(", ")}${branches.length > 5 ? " +" + (branches.length - 5) : ""}`
+              : (subjList.length ? subjList.slice(0, 3).join(" • ") : "Direct open")
+          ),
+          el("div", { class: "between", style: "margin-top:auto; padding-top:6px;" },
+            el("span", { class: "badge" }, pyqCount > 0 ? `${pyqCount} PYQs` : `${subjList.length} Subjects`),
+            el("span", { class: "muted", style: "font-size:12px; font-weight:600; color:var(--primary);" },
+              branches.length ? "Pick Branch →" : "Open →"
+            )
+          )
+        )
+      );
+    }
+
+    function renderCategorizedExamBrowser({ title, subtitle, showSkip }) {
       const container = el("div", { class: "col" });
+      const chosenExam = state.exams.find(e => e.id === state.pickExamId) || null;
+      const chosenBranches = chosenExam ? resolvedSubBranches(chosenExam) : [];
+
       container.appendChild(el("div", { class: "card col" },
-        el("h2", {}, "What do you prepare for?"),
-        el("p", { class: "muted" }, "Select an exam. If it has sub-branches (e.g. GATE → CSE, ECE), pick your branch; exams without sub-branches open directly.")
+        el("div", { class: "between" },
+          el("div", { class: "col-tight" },
+            el("h2", {}, title),
+            el("p", { class: "muted" }, subtitle)
+          ),
+          showSkip ? el("button", {
+            class: "soft small",
+            onClick: () => saveExamSelection(null, null)
+          }, "Skip — Browse All Exams") : null
+        ),
+        el("input", {
+          type: "search",
+          placeholder: "Search exams (GATE, JEE, NEET, UPSC, 11th, 9th...)",
+          value: state.examSearch,
+          onInput: (e) => { state.examSearch = e.target.value; render(); }
+        }),
+        el("div", { class: "cat-strip" },
+          el("button", {
+            class: "small" + (state.selectedCategoryId === "all" ? " active" : ""),
+            onClick: () => { state.selectedCategoryId = "all"; render(); }
+          }, `All (${state.exams.length})`),
+          ...EXAM_CATEGORIES.filter(c => state.exams.some(e => categoryGroupFor(e).id === c.id)).map(c => {
+            const count = state.exams.filter(e => categoryGroupFor(e).id === c.id).length;
+            return el("button", {
+              class: "small" + (state.selectedCategoryId === c.id ? " active" : ""),
+              onClick: () => { state.selectedCategoryId = c.id; render(); }
+            }, `${c.shortLabel} (${count})`);
+          })
+        )
       ));
 
-      if (chosenExam && Array.isArray(chosenExam.subBranches) && chosenExam.subBranches.length > 0) {
+      if (chosenExam && chosenBranches.length > 0) {
+        const previewBranch = state.pickBranch || chosenBranches[0];
+        const previewSubjects = resolvedSubjects(chosenExam, previewBranch);
         const branchRow = el("div", { class: "row" });
-        chosenExam.subBranches.forEach(b => {
+        chosenBranches.forEach(b => {
           branchRow.appendChild(el("button", {
-            class: state.pickBranch === b ? "primary" : "",
-            onClick: () => {
-              state.pickBranch = b;
-              saveExamSelection(chosenExam, b);
-            }
+            class: "small" + (previewBranch === b ? " active" : ""),
+            onClick: () => { state.pickBranch = b; render(); }
           }, b));
         });
-        container.appendChild(el("div", { class: "card col" },
-          el("h3", {}, `Select ${chosenExam.shortName} Sub-Branch`),
-          branchRow
+        container.appendChild(el("div", { class: "card col", style: "border-color: var(--primary);" },
+          el("div", { class: "between" },
+            el("h3", {}, `Select ${chosenExam.shortName} Branch`),
+            el("button", { class: "small", onClick: () => { state.pickExamId = null; state.pickBranch = null; render(); } }, "Close")
+          ),
+          branchRow,
+          el("p", { class: "muted" }, `${previewBranch} Subjects (${previewSubjects.length}): ${previewSubjects.join(" • ")}`),
+          el("button", {
+            class: "primary",
+            onClick: () => saveExamSelection(chosenExam, previewBranch)
+          }, `Start ${chosenExam.shortName} • ${previewBranch}`)
         ));
       }
 
-      const grid = el("div", { class: "exam-grid" });
-      state.exams.forEach(exam => {
-        const hasBranches = Array.isArray(exam.subBranches) && exam.subBranches.length > 0;
-        grid.appendChild(el("div", {
-          class: "exam-card" + (state.pickExamId === exam.id ? " selected" : ""),
-          onClick: () => {
-            if (hasBranches) {
+      const q = state.examSearch.trim().toLowerCase();
+      const filteredExams = state.exams.filter(ex => {
+        if (state.selectedCategoryId !== "all" && categoryGroupFor(ex).id !== state.selectedCategoryId) return false;
+        if (!q) return true;
+        return (ex.name || "").toLowerCase().includes(q) ||
+          (ex.shortName || "").toLowerCase().includes(q) ||
+          (ex.category || "").toLowerCase().includes(q) ||
+          resolvedSubBranches(ex).some(b => b.toLowerCase().includes(q));
+      });
+
+      if (!filteredExams.length) {
+        container.appendChild(el("div", { class: "card" }, el("p", { class: "muted" }, "No exams match your search.")));
+        return container;
+      }
+
+      EXAM_CATEGORIES.forEach(cat => {
+        const groupExams = filteredExams.filter(ex => categoryGroupFor(ex).id === cat.id);
+        if (!groupExams.length) return;
+        container.appendChild(el("div", { class: "cat-header" },
+          el("h3", {}, cat.label),
+          el("span", { class: "muted" }, `${groupExams.length} exam${groupExams.length > 1 ? "s" : ""}`)
+        ));
+        const grid = el("div", { class: "exam-grid" });
+        groupExams.forEach(exam => {
+          const branches = resolvedSubBranches(exam);
+          grid.appendChild(renderGraphicalExamCard(exam, state.pickExamId === exam.id, () => {
+            if (branches.length > 0) {
               state.pickExamId = exam.id;
-              state.pickBranch = exam.subBranches[0];
+              state.pickBranch = branches[0];
               render();
+              window.scrollTo({ top: 0, behavior: "smooth" });
             } else {
               saveExamSelection(exam, null);
             }
-          }
-        },
-          el("div", { class: "between" },
-            el("strong", {}, exam.shortName || exam.name),
-            exam.language && exam.language !== "English" ? el("span", { class: "badge amber" }, exam.language === "Hindi" ? "हिंदी" : exam.language) : null
-          ),
-          el("div", { class: "muted" }, exam.name),
-          el("div", { class: "muted" }, hasBranches ? `Branches: ${exam.subBranches.join(", ")}` : "Opens directly")
-        ));
+          }));
+        });
+        container.appendChild(grid);
       });
-      container.appendChild(grid);
       return container;
     }
 
+    function renderExamPicker() {
+      return renderCategorizedExamBrowser({
+        title: "Choose Your Target Exam",
+        subtitle: "Pick an exam card below, or tap Skip to browse all Engineering, Medical, Central, State, 11th & 9th Entrance exams.",
+        showSkip: true
+      });
+    }
+
     function renderHome(exam, branch, scopedQs) {
-      const solvedIds = new Set(state.attempts.filter(a => !exam || a.examId === exam.id).map(a => a.questionId));
+      // Mode A: All Exams Catalog Hub (when user clicked Skip or "All Exams")
+      if (!exam) {
+        return renderCategorizedExamBrowser({
+          title: `Hello, ${(state.profile?.fullName || state.user.displayName || "Aspirant").split(" ")[0]}`,
+          subtitle: "Browse all exams by category. Tap any exam card to open its subjects and verified PYQs.",
+          showSkip: false
+        });
+      }
+
+      // Mode B: Focused Exam Workspace with graphical Hero Banner + 1-tap Branch Switcher + Branch-specific Subjects
+      const cat = categoryGroupFor(exam);
+      const branches = resolvedSubBranches(exam);
+      const solvedIds = new Set(state.attempts.filter(a => a.examId === exam.id).map(a => a.questionId));
       const solvedCount = scopedQs.filter(q => solvedIds.has(q.id)).length;
       const pct = scopedQs.length ? Math.round((solvedCount / scopedQs.length) * 100) : 0;
-      const subjects = [...new Set([...(exam?.subjects || []), ...scopedQs.map(q => q.subjectName)].filter(Boolean))];
-      const visibleSubjects = state.showAllSubjects || subjects.length <= 3 ? subjects : subjects.slice(0, 3);
+      const subjects = deduplicateSubjects([...resolvedSubjects(exam, branch), ...scopedQs.map(q => q.subjectName)]);
+      const visibleSubjects = state.showAllSubjects || subjects.length <= 6 ? subjects : subjects.slice(0, 6);
 
       const subjCard = el("div", { class: "card col" },
         el("div", { class: "between" },
-          el("h3", {}, `${exam?.shortName || "Exam"} Subject-wise Progress`),
+          el("h3", {}, `${exam.shortName}${branch ? " • " + branch : ""} Subjects`),
           el("span", { class: "badge" }, `${subjects.length} Subjects`)
         )
       );
       visibleSubjects.forEach(s => {
-        const list = scopedQs.filter(q => (q.subjectName || "").toLowerCase() === s.toLowerCase());
+        const list = scopedQs.filter(q => subjectsMatch(q.subjectName, s));
         const done = list.filter(q => solvedIds.has(q.id)).length;
         const r = list.length ? Math.round((done / list.length) * 100) : 0;
         const fill = el("div", { class: "progress-fill" });
@@ -1070,42 +1258,74 @@
           el("div", { class: "progress-bar" }, fill)
         ));
       });
-      if (subjects.length > 3) {
+      if (subjects.length > 6) {
         subjCard.appendChild(el("button", {
           class: "soft small",
           onClick: () => { state.showAllSubjects = !state.showAllSubjects; render(); }
-        }, state.showAllSubjects ? "Show less" : `See more (${subjects.length - 3} more)`));
+        }, state.showAllSubjects ? "Show less" : `See more (${subjects.length - 6} more)`));
       }
 
       const overallFill = el("div", { class: "progress-fill" });
       overallFill.style.width = `${pct}%`;
 
-      return el("div", { class: "col" },
-        el("div", { class: "card col" },
-          el("div", { class: "between" },
-            el("h2", {}, `Hello, ${(state.profile?.fullName || state.user.displayName || "Aspirant").split(" ")[0]}`),
-            el("span", { class: "badge emerald" }, `${pct}% Complete`)
-          ),
-          el("p", { class: "muted" }, `Focused on ${exam?.shortName || "Exam"}${branch ? " • " + branch : ""} • ${solvedCount}/${scopedQs.length} PYQs solved`),
-          el("div", { class: "progress-bar" }, overallFill),
-          el("div", { class: "row" },
-            el("button", { class: "primary", onClick: () => { state.tab = "practice"; syncNavTabs(); render(); } }, "Start Practice"),
-            el("button", { onClick: () => { state.tab = "exams"; syncNavTabs(); render(); } }, "Change Exam")
+      const wrap = el("div", { class: "col" },
+        el("div", { class: "hero-banner" },
+          el("img", { src: cat.thumb, alt: `${exam.name} banner` }),
+          el("div", { class: "hero-scrim" },
+            el("div", { class: "between" },
+              el("span", { class: "hero-pill", onClick: () => saveExamSelection(null, null) }, "← All Exams"),
+              el("span", { class: "hero-pill", onClick: () => { state.tab = "exams"; syncNavTabs(); render(); } }, "Change Exam")
+            ),
+            el("div", { class: "col-tight" },
+              el("h2", {}, `${exam.shortName}${branch ? " • " + branch : ""}`),
+              el("p", { class: "muted" }, `${cat.label} • ${solvedCount}/${scopedQs.length} PYQs solved (${pct}%)`)
+            ),
+            el("div", { class: "progress-bar" }, overallFill),
+            el("div", { class: "row" },
+              el("button", { class: "primary small", onClick: () => { state.tab = "practice"; syncNavTabs(); render(); } }, "Start Practice")
+            )
           )
-        ),
-        subjCard
+        )
       );
+
+      if (branches.length > 0) {
+        wrap.appendChild(el("div", { class: "card col" },
+          el("span", { class: "muted", style: "font-weight:600;" }, `Switch ${exam.shortName} Branch (subjects update automatically):`),
+          el("div", { class: "cat-strip" },
+            ...branches.map(b => el("button", {
+              class: "small" + (branch && branch.toLowerCase() === b.toLowerCase() ? " active" : ""),
+              onClick: () => saveExamSelection(exam, b)
+            }, b))
+          )
+        ));
+      }
+
+      wrap.appendChild(subjCard);
+      return wrap;
     }
 
-    function renderPractice(exam, branch, scopedQs) {
+    function renderPractice(profileExam, profileBranch, _unusedScopedQs) {
+      // In All-Exams mode, let the student pick an exam directly inside Practice
+      const exam = profileExam ||
+        state.exams.find(e => e.id === state.practiceExamId) ||
+        state.exams.find(ex => state.questions.some(q => q.examId === ex.id)) ||
+        state.exams[0] || null;
+      const branches = resolvedSubBranches(exam);
+      const branch = profileExam
+        ? profileBranch
+        : (branches.find(b => b.toLowerCase() === (state.practiceBranch || "").toLowerCase()) || branches[0] || null);
+      const scopedQs = getScopedQuestions(exam, branch);
+
       const solvedIds = new Set(state.attempts.map(a => a.questionId));
       const incorrectIds = new Set(state.attempts.filter(a => !a.correct).map(a => a.questionId));
       const bookmarkedIds = new Set(state.bookmarks.map(b => b.questionId));
 
-      const subjects = ["All subjects", ...new Set([...(exam?.subjects || []), ...scopedQs.map(q => q.subjectName)].filter(Boolean))];
-      const chapters = ["All chapters", ...new Set(scopedQs
-        .filter(q => state.fSubject === "All subjects" || q.subjectName === state.fSubject)
-        .map(q => q.topicName).filter(Boolean))];
+      const subjects = ["All subjects", ...deduplicateSubjects([...resolvedSubjects(exam, branch), ...scopedQs.map(q => q.subjectName)])];
+      if (state.fSubject !== "All subjects" && !subjects.some(s => subjectsMatch(s, state.fSubject))) {
+        state.fSubject = "All subjects";
+        state.fChapter = "All chapters";
+      }
+      const chapters = ["All chapters", ...resolvedChapters(exam, state.fSubject === "All subjects" ? null : state.fSubject, scopedQs)];
       const types = ["All types", "MCQ", "MSQ", "NUMERICAL", "TEXT"];
       const years = ["All years", ...[...new Set(scopedQs.map(q => q.year).filter(Boolean))].sort((a, b) => b - a).map(String)];
       const statuses = ["All status", "Unattempted", "Solved", "Incorrect", "Bookmarked"];
@@ -1120,8 +1340,8 @@
       };
 
       const filtered = scopedQs.filter(q => {
-        if (state.fSubject !== "All subjects" && q.subjectName !== state.fSubject) return false;
-        if (state.fChapter !== "All chapters" && q.topicName !== state.fChapter) return false;
+        if (state.fSubject !== "All subjects" && !subjectsMatch(q.subjectName, state.fSubject)) return false;
+        if (state.fChapter !== "All chapters" && !chaptersMatch(q.topicName, state.fChapter)) return false;
         if (state.fType !== "All types" && q.questionType !== state.fType) return false;
         if (state.fYear !== "All years" && String(q.year) !== state.fYear) return false;
         if (state.fStatus === "Unattempted" && solvedIds.has(q.id)) return false;
@@ -1137,6 +1357,33 @@
           el("h3", {}, `Practice ${exam?.shortName || ""}${branch ? " • " + branch : ""}`),
           el("span", { class: "badge" }, `${filtered.length} PYQs`)
         ),
+        !profileExam && state.exams.length ? el("div", { class: "cat-strip" },
+          ...state.exams.map(ex => el("button", {
+            class: "small" + (exam?.id === ex.id ? " active" : ""),
+            onClick: () => {
+              state.practiceExamId = ex.id;
+              state.practiceBranch = resolvedSubBranches(ex)[0] || "";
+              state.fSubject = "All subjects";
+              state.fChapter = "All chapters";
+              render();
+            }
+          }, ex.shortName))
+        ) : null,
+        branches.length > 0 ? el("div", { class: "cat-strip" },
+          ...branches.map(b => el("button", {
+            class: "small" + (branch && branch.toLowerCase() === b.toLowerCase() ? " active" : ""),
+            onClick: () => {
+              if (profileExam) {
+                saveExamSelection(exam, b);
+              } else {
+                state.practiceBranch = b;
+                state.fSubject = "All subjects";
+                state.fChapter = "All chapters";
+                render();
+              }
+            }
+          }, b))
+        ) : null,
         el("div", { class: "filter-grid-1" },
           makeSelect(subjects, state.fSubject, v => { state.fSubject = v; state.fChapter = "All chapters"; render(); }),
           makeSelect(chapters, state.fChapter, v => { state.fChapter = v; render(); })
@@ -1282,10 +1529,8 @@
 
       const exam = getActiveExam();
       const branch = getActiveBranch(exam);
-      if (exam) {
-        activeExamPill.textContent = branch ? `${exam.shortName} • ${branch}` : exam.shortName;
-        activeExamPill.classList.remove("hidden");
-      }
+      activeExamPill.textContent = exam ? (branch ? `${exam.shortName} • ${branch}` : exam.shortName) : "All Exams";
+      activeExamPill.classList.remove("hidden");
       const scopedQs = getScopedQuestions(exam, branch);
 
       if (state.tab === "exams") root.appendChild(renderExamPicker());

@@ -43,6 +43,8 @@ data class Exam(
     val active: Boolean = true,
     val subjects: List<String> = emptyList(),
     val subBranches: List<String> = emptyList(),
+    val branchSubjects: Map<String, List<String>> = emptyMap(),
+    val subjectChapters: Map<String, List<String>> = emptyMap(),
     val language: String = "English",
     val yearsAvailable: List<Int> = emptyList(),
     val verifiedPaperCount: Int = 0,
