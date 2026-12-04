@@ -107,16 +107,17 @@ fun AdminDashboardScreen(
     imports: List<AdminImport>,
     reports: List<QuestionReport>,
     onSeedCatalog: () -> Unit,
-    onImportPdfPaper: (pdfUri: Uri, fileName: String, exam: Exam, subBranch: String?, year: Int, shift: String, maxPages: Int) -> Unit,
+    onImportPdfPaper: (pdfUri: Uri, fileName: String, exam: Exam, subBranch: String?, year: Int, shift: String, maxPages: Int, questionTypeOverride: String?) -> Unit,
     onStageQuestion: (Question) -> Unit,
-    onBulkImportJson: (exam: Exam, subBranch: String?, jsonPayload: String, sourceName: String) -> Unit,
-    onBulkImportNormalText: (exam: Exam, subBranch: String?, year: Int, subject: String, topic: String, rawText: String, sourceName: String) -> Unit,
+    onBulkImportJson: (exam: Exam, subBranch: String?, jsonPayload: String, sourceName: String, questionTypeOverride: String?) -> Unit,
+    onBulkImportNormalText: (exam: Exam, subBranch: String?, year: Int, subject: String, topic: String, rawText: String, sourceName: String, questionTypeOverride: String?) -> Unit,
     onSaveCustomExam: (examId: String?, name: String, shortName: String, category: String, description: String, subjects: List<String>, subBranches: List<String>, language: String) -> Unit,
     onUpdateExamSubBranches: (examId: String, subBranches: List<String>) -> Unit,
     onUpdateExamSubjects: (exam: Exam, branch: String?, subjects: List<String>) -> Unit,
     onUpdateExamSubjectChapters: (exam: Exam, subjectName: String, chapters: List<String>) -> Unit,
     onDeleteExam: (examId: String) -> Unit,
     onSetVerificationStatus: (questionId: String, status: String) -> Unit,
+    onUpdateQuestionType: (questionId: String, newType: String) -> Unit,
     onApproveAllPending: () -> Unit,
     onDeleteQuestionsBulk: (questionIds: List<String>) -> Unit,
     onResolveReport: (reportId: String) -> Unit,
@@ -181,6 +182,9 @@ D) 2 अक्टूबर 1950
     var pdfShift by rememberSaveable { mutableStateOf("Official Paper") }
     var pdfMaxPages by rememberSaveable { mutableIntStateOf(15) }
 
+    // Upload Question Type selection ("AUTO", "MCQ", "MSQ", "NUMERICAL" [NAT], "TEXT")
+    var uploadQuestionType by rememberSaveable { mutableStateOf("AUTO") }
+
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -193,7 +197,8 @@ D) 2 अक्टूबर 1950
                 selectedSubBranch.takeIf { it.isNotBlank() },
                 pdfYear.toIntOrNull() ?: 2024,
                 pdfShift.trim().ifBlank { "Official Paper" },
-                pdfMaxPages
+                pdfMaxPages,
+                uploadQuestionType.takeIf { it != "AUTO" }
             )
         }
     }
@@ -274,6 +279,7 @@ D) 2 अक्टूबर 1950
         }
     }
     var manualTopic by rememberSaveable { mutableStateOf("Mechanics") }
+    var manualQuestionType by rememberSaveable { mutableStateOf("MCQ") } // MCQ, MSQ, NUMERICAL (NAT), TEXT
     var manualStem by rememberSaveable { mutableStateOf("") }
     var manualOptions by rememberSaveable { mutableStateOf("A) \nB) \nC) \nD) ") }
     var manualAnswer by rememberSaveable { mutableStateOf("A") }
@@ -723,6 +729,7 @@ D) 2 अक्टूबर 1950
                                                 modifier = Modifier.testTag("admin_select_q_${q.id}")
                                             )
                                             val branchSuffix = if (!q.subBranch.isNullOrBlank()) " (${q.subBranch})" else ""
+                                            val qTypeLabel = if (q.questionType == "NUMERICAL") "NAT" else q.questionType
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = "${q.examShortName}$branchSuffix ${q.year} • ${q.subjectName} • ${q.topicName}",
@@ -731,7 +738,7 @@ D) 2 अक्टूबर 1950
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                                 Text(
-                                                    text = q.verificationStatus.uppercase(),
+                                                    text = "${q.verificationStatus.uppercase()} • $qTypeLabel",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = when (q.verificationStatus) {
                                                         "verified" -> VerifiedEmerald
@@ -791,6 +798,30 @@ D) 2 अक्टूबर 1950
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        // 1-tap Question Type switcher so admin can fix MCQ / MSQ / NAT / Text anytime
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            listOf(
+                                                "MCQ" to "MCQ",
+                                                "MSQ" to "MSQ",
+                                                "NUMERICAL" to "NAT",
+                                                "TEXT" to "Text"
+                                            ).forEach { (typeCode, typeLabel) ->
+                                                FilterChip(
+                                                    selected = q.questionType == typeCode,
+                                                    onClick = {
+                                                        if (q.questionType != typeCode) {
+                                                            onUpdateQuestionType(q.id, typeCode)
+                                                        }
+                                                    },
+                                                    enabled = !isBusy,
+                                                    label = { Text(typeLabel, style = MaterialTheme.typography.labelSmall) },
+                                                    modifier = Modifier.testTag("admin_qtype_${q.id}_${typeCode.lowercase()}")
+                                                )
+                                            }
+                                        }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             if (q.verificationStatus != "verified") {
                                                 Button(
@@ -982,6 +1013,12 @@ D) 2 अक्टूबर 1950
                                                     modifier = Modifier.weight(1.4f)
                                                 )
                                             }
+                                            QuestionTypeUploadSelector(
+                                                selectedType = uploadQuestionType,
+                                                includeAuto = true,
+                                                onSelectType = { uploadQuestionType = it },
+                                                tagPrefix = "admin_text_qtype"
+                                            )
                                             OutlinedTextField(
                                                 value = rawNormalText,
                                                 onValueChange = { rawNormalText = it },
@@ -1002,7 +1039,8 @@ D) 2 अक्टूबर 1950
                                                             textSubject.trim().ifBlank { "General" },
                                                             textTopic.trim().ifBlank { "General" },
                                                             rawNormalText,
-                                                            textSource.trim().ifBlank { "Normal Text Import" }
+                                                            textSource.trim().ifBlank { "Normal Text Import" },
+                                                            uploadQuestionType.takeIf { it != "AUTO" }
                                                         )
                                                     }
                                                 },
@@ -1019,7 +1057,14 @@ D) 2 अक्टूबर 1950
                                             ) {
                                                 Icon(Icons.Rounded.CloudUpload, contentDescription = null)
                                                 Spacer(Modifier.width(8.dp))
-                                                Text("Parse & Stage Normal Text", fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = if (uploadQuestionType == "AUTO") {
+                                                        "Parse & Stage Normal Text"
+                                                    } else {
+                                                        "Parse & Stage as ${questionTypeDisplayLabel(uploadQuestionType)}"
+                                                    },
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
                                         }
                                     }
@@ -1057,6 +1102,13 @@ D) 2 अक्टूबर 1950
                                                 label = { Text("Source Document / Paper Name") },
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
+                                            )
+
+                                            QuestionTypeUploadSelector(
+                                                selectedType = uploadQuestionType,
+                                                includeAuto = true,
+                                                onSelectType = { uploadQuestionType = it },
+                                                tagPrefix = "admin_json_qtype"
                                             )
 
                                             OutlinedButton(
@@ -1097,41 +1149,75 @@ D) 2 अक्टूबर 1950
                                             }
 
                                             if (selectedJsonContent != null && selectedJsonQuestionCount > 0) {
+                                                val jsonSummary = remember(selectedJsonContent, uploadQuestionType) {
+                                                    analyzeJsonUploadPreview(selectedJsonContent!!, uploadQuestionType)
+                                                }
                                                 Surface(
                                                     color = pyqColors.emeraldContainer,
                                                     shape = RoundedCornerShape(10.dp),
                                                     border = BorderStroke(1.dp, pyqColors.emeraldAccent.copy(alpha = 0.35f)),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
-                                                    Row(
+                                                    Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text(
-                                                                text = selectedJsonFileName ?: "questions.json",
-                                                                style = MaterialTheme.typography.labelLarge,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = pyqColors.onEmeraldContainer
-                                                            )
-                                                            Text(
-                                                                text = "$selectedJsonQuestionCount valid question(s) ready to upload",
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = pyqColors.onEmeraldContainer
-                                                            )
-                                                        }
-                                                        TextButton(
-                                                            onClick = {
-                                                                selectedJsonFileName = null
-                                                                selectedJsonContent = null
-                                                                selectedJsonQuestionCount = 0
-                                                                jsonFileError = null
-                                                            }
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
                                                         ) {
-                                                            Text("Clear")
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(
+                                                                    text = selectedJsonFileName ?: "questions.json",
+                                                                    style = MaterialTheme.typography.labelLarge,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    color = pyqColors.onEmeraldContainer
+                                                                )
+                                                                Text(
+                                                                    text = "$selectedJsonQuestionCount valid question(s) • ${jsonSummary.breakdownText}",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = pyqColors.onEmeraldContainer
+                                                                )
+                                                            }
+                                                            TextButton(
+                                                                onClick = {
+                                                                    selectedJsonFileName = null
+                                                                    selectedJsonContent = null
+                                                                    selectedJsonQuestionCount = 0
+                                                                    jsonFileError = null
+                                                                }
+                                                            ) {
+                                                                Text("Clear")
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (!jsonSummary.warningText.isNullOrBlank()) {
+                                                    Surface(
+                                                        color = pyqColors.amberContainer,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        border = BorderStroke(1.dp, pyqColors.amberAccent.copy(alpha = 0.4f)),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Rounded.WarningAmber,
+                                                                contentDescription = null,
+                                                                tint = pyqColors.onAmberContainer,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Text(
+                                                                text = jsonSummary.warningText,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = pyqColors.onAmberContainer
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -1145,7 +1231,8 @@ D) 2 अक्टूबर 1950
                                                             targetExam,
                                                             selectedSubBranch.takeIf { it.isNotBlank() },
                                                             payload,
-                                                            importSource.ifBlank { selectedJsonFileName ?: "JSON File Import" }
+                                                            importSource.ifBlank { selectedJsonFileName ?: "JSON File Import" },
+                                                            uploadQuestionType.takeIf { it != "AUTO" }
                                                         )
                                                         selectedJsonFileName = null
                                                         selectedJsonContent = null
@@ -1167,7 +1254,8 @@ D) 2 अक्टूबर 1950
                                                 Spacer(Modifier.width(8.dp))
                                                 Text(
                                                     text = if (selectedJsonQuestionCount > 0) {
-                                                        "Upload & Stage $selectedJsonQuestionCount Question(s)"
+                                                        val typeTag = if (uploadQuestionType == "AUTO") "" else "${questionTypeDisplayLabel(uploadQuestionType)} "
+                                                        "Upload & Stage $selectedJsonQuestionCount ${typeTag}Question(s)"
                                                     } else {
                                                         "Select a .json File to Upload"
                                                     },
@@ -1247,6 +1335,13 @@ D) 2 अक्टूबर 1950
                                                     )
                                                 }
                                             }
+
+                                            QuestionTypeUploadSelector(
+                                                selectedType = uploadQuestionType,
+                                                includeAuto = true,
+                                                onSelectType = { uploadQuestionType = it },
+                                                tagPrefix = "admin_pdf_qtype"
+                                            )
 
                                             if (!pdfImportProgress.isNullOrBlank()) {
                                                 Surface(
@@ -1351,6 +1446,12 @@ D) 2 अक्टूबर 1950
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
+                                            QuestionTypeUploadSelector(
+                                                selectedType = manualQuestionType,
+                                                includeAuto = false,
+                                                onSelectType = { manualQuestionType = it },
+                                                tagPrefix = "admin_manual_qtype"
+                                            )
                                             OutlinedTextField(
                                                 value = manualStem,
                                                 onValueChange = { manualStem = it },
@@ -1358,27 +1459,38 @@ D) 2 अक्टूबर 1950
                                                 minLines = 3,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
-                                            OutlinedTextField(
-                                                value = manualOptions,
-                                                onValueChange = { manualOptions = it },
-                                                label = { Text("Options (one per line)") },
-                                                minLines = 4,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
+                                            if (manualQuestionType == "MCQ" || manualQuestionType == "MSQ") {
+                                                OutlinedTextField(
+                                                    value = manualOptions,
+                                                    onValueChange = { manualOptions = it },
+                                                    label = { Text("Options (one per line)") },
+                                                    minLines = 4,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 OutlinedTextField(
                                                     value = manualAnswer,
                                                     onValueChange = { manualAnswer = it },
-                                                    label = { Text("Official Key") },
+                                                    label = {
+                                                        Text(
+                                                            when (manualQuestionType) {
+                                                                "MSQ" -> "Official Keys (e.g. A, C)"
+                                                                "NUMERICAL" -> "Numerical Answer (NAT)"
+                                                                "TEXT" -> "Expected Answer"
+                                                                else -> "Official Key (A/B/C/D)"
+                                                            }
+                                                        )
+                                                    },
                                                     singleLine = true,
-                                                    modifier = Modifier.weight(1f)
+                                                    modifier = Modifier.weight(1.2f)
                                                 )
                                                 OutlinedTextField(
                                                     value = manualSource,
                                                     onValueChange = { manualSource = it },
                                                     label = { Text("Source Ref") },
                                                     singleLine = true,
-                                                    modifier = Modifier.weight(2f)
+                                                    modifier = Modifier.weight(1.8f)
                                                 )
                                             }
                                             OutlinedTextField(
@@ -1391,7 +1503,11 @@ D) 2 अक्टूबर 1950
                                             Button(
                                                 onClick = {
                                                     if (targetExam != null && manualStem.isNotBlank()) {
-                                                        val parsedOpts = manualOptions.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                                                        val parsedOpts = if (manualQuestionType == "NUMERICAL" || manualQuestionType == "TEXT") {
+                                                            emptyList()
+                                                        } else {
+                                                            manualOptions.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                                                        }
                                                         onStageQuestion(
                                                             Question(
                                                                 examId = targetExam.id,
@@ -1402,7 +1518,7 @@ D) 2 अक्टूबर 1950
                                                                 subjectName = manualSubject.trim().ifBlank { "General" },
                                                                 topicName = manualTopic.trim().ifBlank { "General" },
                                                                 questionText = manualStem.trim(),
-                                                                questionType = if (parsedOpts.isEmpty()) "NUMERICAL" else "MCQ",
+                                                                questionType = manualQuestionType,
                                                                 difficulty = "Medium",
                                                                 options = parsedOpts,
                                                                 officialAnswer = manualAnswer.trim(),
@@ -1425,7 +1541,10 @@ D) 2 अक्टूबर 1950
                                                     .height(50.dp)
                                                     .testTag("admin_stage_manual_button")
                                             ) {
-                                                Text("Stage Single Question", fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = "Stage ${questionTypeDisplayLabel(manualQuestionType)} Question",
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
                                         }
                                     }
@@ -2322,6 +2441,153 @@ private fun ExamBranchAdminCard(
     }
 }
 
+private data class JsonUploadPreviewSummary(
+    val breakdownText: String,
+    val warningText: String?
+)
+
+private fun analyzeJsonUploadPreview(rawJson: String, selectedType: String): JsonUploadPreviewSummary {
+    return try {
+        val root = JSONTokener(rawJson.trim()).nextValue()
+        val arr = when (root) {
+            is JSONArray -> root
+            is JSONObject -> root.optJSONArray("questions")
+                ?: root.optJSONArray("data")
+                ?: root.optJSONArray("items")
+                ?: JSONArray()
+            else -> JSONArray()
+        }
+        var total = 0
+        var mcq = 0
+        var msq = 0
+        var nat = 0
+        var text = 0
+        var missingOptions = 0
+        var hasOptions = 0
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val stem = obj.optString("questionText", obj.optString("question", "")).trim()
+            if (stem.length < 6) continue
+            total++
+            val optsArr = obj.optJSONArray("options")
+            val optCount = if (optsArr != null) {
+                (0 until optsArr.length()).count { optsArr.optString(it, "").trim().isNotEmpty() }
+            } else 0
+            if (optCount < 2) missingOptions++ else hasOptions++
+
+            val ansRaw = obj.opt("officialAnswer") ?: obj.opt("answer") ?: ""
+            val ansStr = when (ansRaw) {
+                is JSONArray -> (0 until ansRaw.length()).map { ansRaw.optString(it, "").trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+                else -> ansRaw.toString().trim()
+            }
+            val rawType = (if (selectedType != "AUTO") selectedType else obj.optString("questionType", obj.optString("type", "")))
+                .trim().uppercase()
+            val resolved = when (rawType) {
+                "MCQ", "SINGLE", "SINGLE_CHOICE" -> "MCQ"
+                "MSQ", "MULTI", "MULTIPLE", "MULTI_SELECT" -> "MSQ"
+                "NAT", "NUMERICAL", "NUMERIC", "INTEGER", "NUM" -> "NUMERICAL"
+                "TEXT", "SUBJECTIVE", "DESCRIPTIVE" -> "TEXT"
+                else -> when {
+                    optCount == 0 -> "NUMERICAL"
+                    Regex("^[A-F](\\s*[,;/]\\s*[A-F])+$", RegexOption.IGNORE_CASE).matches(ansStr) -> "MSQ"
+                    else -> "MCQ"
+                }
+            }
+            when (resolved) {
+                "MCQ" -> mcq++
+                "MSQ" -> msq++
+                "NUMERICAL" -> nat++
+                else -> text++
+            }
+        }
+        val parts = buildList {
+            if (mcq > 0) add("MCQ: $mcq")
+            if (msq > 0) add("MSQ: $msq")
+            if (nat > 0) add("NAT: $nat")
+            if (text > 0) add("Text: $text")
+        }
+        val breakdown = if (selectedType == "AUTO") {
+            "Auto (${parts.joinToString(" • ").ifEmpty { "$total Qs" }})"
+        } else {
+            "Manual lock: ALL $total → ${questionTypeDisplayLabel(selectedType)}"
+        }
+        val warning = when {
+            (selectedType == "MCQ" || selectedType == "MSQ") && missingOptions > 0 ->
+                "$missingOptions question(s) in this file have fewer than 2 options. Switch to NAT or Auto if this file contains numerical questions."
+            selectedType == "NUMERICAL" && hasOptions > 0 ->
+                "NAT is manually selected: options on $hasOptions question(s) will be cleared so students get a numerical input box."
+            else -> null
+        }
+        JsonUploadPreviewSummary(breakdown, warning)
+    } catch (_: Exception) {
+        JsonUploadPreviewSummary(questionTypeDisplayLabel(selectedType), null)
+    }
+}
+
+private fun questionTypeDisplayLabel(type: String): String = when (type.uppercase()) {
+    "AUTO" -> "Auto"
+    "MCQ" -> "MCQ"
+    "MSQ" -> "MSQ"
+    "NUMERICAL", "NAT" -> "NAT"
+    "TEXT" -> "Text"
+    else -> type
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuestionTypeUploadSelector(
+    selectedType: String,
+    includeAuto: Boolean,
+    onSelectType: (String) -> Unit,
+    tagPrefix: String
+) {
+    val options = remember(includeAuto) {
+        buildList {
+            if (includeAuto) add("AUTO" to "Auto")
+            add("MCQ" to "MCQ")
+            add("MSQ" to "MSQ")
+            add("NUMERICAL" to "NAT")
+            add("TEXT" to "Text")
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = if (includeAuto) "Question Type (Auto or Manual)" else "Question Type (Manual)",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            options.forEach { (value, label) ->
+                FilterChip(
+                    selected = selectedType == value,
+                    onClick = { onSelectType(value) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("${tagPrefix}_${value.lowercase()}")
+                )
+            }
+        }
+        val helperText = when (selectedType) {
+            "AUTO" -> "Auto: detects MCQ, MSQ, NAT, or Text per question from the file."
+            "MCQ" -> "Manual MCQ: locks every uploaded question as Single-Choice MCQ."
+            "MSQ" -> "Manual MSQ: locks every uploaded question as Multi-Select MSQ (e.g. A, C)."
+            "NUMERICAL" -> "Manual NAT: locks every uploaded question as Numerical Answer Type (clears stray options)."
+            "TEXT" -> "Manual Text: locks every uploaded question as Text / Subjective."
+            else -> ""
+        }
+        if (helperText.isNotEmpty()) {
+            Text(
+                text = helperText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 private fun resolveFileName(context: Context, uri: Uri): String? {
     return try {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -2334,3 +2600,5 @@ private fun resolveFileName(context: Context, uri: Uri): String? {
         null
     }
 }
+
+

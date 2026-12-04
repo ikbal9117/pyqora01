@@ -28,7 +28,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Flag
@@ -384,16 +387,59 @@ private fun QuestionTabContent(
             )
         }
 
-        // Option Cards (Circular letter badge + theme-aware dark/light surfaces)
-        if ((question.questionType == "MCQ" || question.questionType == "MSQ") && question.options.isNotEmpty()) {
-            val selectedSet = selectedAnswer.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-            items(question.options) { rawOption ->
-                val optionKey = rawOption.take(1).uppercase()
-                val optionBody = rawOption.drop(2).trimStart(')', '.', ' ').ifBlank { rawOption }
-                val isSelected = if (question.questionType == "MSQ") optionKey in selectedSet
-                else selectedAnswer.equals(optionKey, ignoreCase = true)
-                val isOfficial = question.officialAnswer.uppercase()
-                    .split(",").map { it.trim() }.contains(optionKey)
+        // Option Cards (Multi-select Checkboxes for MSQ, Circular letter badge for MCQ)
+        val qTypeUpper = question.questionType.trim().uppercase()
+        val isMsq = qTypeUpper == "MSQ"
+        val isChoiceQuestion = (qTypeUpper == "MCQ" || isMsq) && question.options.isNotEmpty()
+        val answerSep = Regex("[,;/\\s]+")
+        val selectedSet = selectedAnswer.uppercase()
+            .split(answerSep)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        if (isMsq && isChoiceQuestion) {
+            item {
+                Surface(
+                    color = pyqColors.amberContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, pyqColors.amberAccent.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckBox,
+                            contentDescription = null,
+                            tint = pyqColors.onAmberContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "MSQ • Select one or more options",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = pyqColors.onAmberContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isChoiceQuestion) {
+            val officialSet = question.officialAnswer.uppercase()
+                .split(answerSep)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            items(question.options.indices.toList(), key = { "${question.id}_opt_$it" }) { idx ->
+                val rawOption = question.options[idx]
+                val (optionKey, optionBody) = extractViewerOptionKeyAndBody(rawOption, idx)
+                val isSelected = if (isMsq) optionKey in selectedSet
+                else selectedAnswer.trim().equals(optionKey, ignoreCase = true)
+                val isOfficial = optionKey in officialSet
 
                 val bgColor = when {
                     submitted && isOfficial -> pyqColors.emeraldContainer
@@ -433,9 +479,9 @@ private fun QuestionTabContent(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .clickable(enabled = !submitted) {
-                            if (question.questionType == "MSQ") {
+                            if (isMsq) {
                                 val next = if (optionKey in selectedSet) selectedSet - optionKey else selectedSet + optionKey
-                                onSelectAnswer(next.sorted().joinToString(","))
+                                onSelectAnswer(next.sorted().joinToString(", "))
                             } else {
                                 onSelectAnswer(optionKey)
                             }
@@ -446,10 +492,24 @@ private fun QuestionTabContent(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (isMsq) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                contentDescription = if (isSelected) "Option $optionKey selected" else "Select option $optionKey",
+                                tint = when {
+                                    submitted && isOfficial -> VerifiedEmerald
+                                    submitted && isSelected && !isOfficial -> ErrorCoral
+                                    isSelected -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .clip(CircleShape)
+                                .clip(if (isMsq) RoundedCornerShape(8.dp) else CircleShape)
                                 .background(badgeBg),
                             contentAlignment = Alignment.Center
                         ) {
@@ -475,6 +535,14 @@ private fun QuestionTabContent(
                                 tint = VerifiedEmerald,
                                 modifier = Modifier.size(22.dp)
                             )
+                        } else if (submitted && isSelected && !isOfficial) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.Cancel,
+                                contentDescription = "Incorrect Option",
+                                tint = ErrorCoral,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }
@@ -484,7 +552,12 @@ private fun QuestionTabContent(
                 OutlinedTextField(
                     value = selectedAnswer,
                     onValueChange = { if (!submitted) onSelectAnswer(it) },
-                    label = { Text(if (question.questionType == "NUMERICAL") "Enter Numerical Answer" else "Enter Answer") },
+                    label = {
+                        Text(
+                            if (qTypeUpper == "NUMERICAL" || qTypeUpper == "NAT") "Enter Numerical Answer (NAT)"
+                            else "Enter Answer"
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -497,6 +570,7 @@ private fun QuestionTabContent(
         // Check Answer or Result Banner
         item {
             if (!submitted) {
+                val selectedDisplay = selectedSet.sorted().joinToString(", ")
                 Button(
                     onClick = onSubmit,
                     enabled = selectedAnswer.isNotBlank(),
@@ -510,7 +584,14 @@ private fun QuestionTabContent(
                         .height(48.dp)
                         .testTag("check_answer_button")
                 ) {
-                    Text("Check Official Answer", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (isMsq && selectedDisplay.isNotBlank()) {
+                            "Check Official Answer ($selectedDisplay)"
+                        } else {
+                            "Check Official Answer"
+                        },
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             } else {
                 Surface(
@@ -867,6 +948,21 @@ private fun AttachNoteDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+private val viewerOptionRegex = Regex("^\\(?([A-Fa-f])\\)?[).:\\-]\\s*(.*)$")
+
+private fun extractViewerOptionKeyAndBody(rawOption: String, index: Int): Pair<String, String> {
+    val trimmed = rawOption.trim()
+    val match = viewerOptionRegex.matchEntire(trimmed)
+    return if (match != null) {
+        val key = match.groupValues[1].uppercase()
+        val body = match.groupValues[2].trim().ifBlank { trimmed }
+        key to body
+    } else {
+        ('A' + index).toString() to trimmed
+    }
+}
+
 
 @Composable
 private fun ReportQuestionDialog(

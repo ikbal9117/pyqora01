@@ -26,6 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
@@ -108,7 +111,7 @@ fun PracticeScreen(
     onRequestAiExplanation: (Question) -> Unit,
     onDiscussWithAi: (Question) -> Unit,
     onStartPractice: (PracticeConfig) -> Unit,
-    onSelectAnswer: (questionId: String, answer: String) -> Unit,
+    onSelectAnswer: (questionId: String, answer: String, submitForFeedback: Boolean) -> Unit,
     onNavigateIndex: (Int) -> Unit,
     onFinishSession: () -> Unit,
     onRetryIncorrect: () -> Unit,
@@ -644,6 +647,16 @@ private fun PracticeBuilderView(
     }
 }
 
+private val practiceOptionKeyRegex = Regex("^\\(?([A-Fa-f])\\)?[).:\\-]\\s*(.*)$")
+
+private fun extractPracticeOptionKey(rawOption: String, index: Int): String {
+    val trimmed = rawOption.trim()
+    val match = practiceOptionKeyRegex.matchEntire(trimmed)
+    if (match != null) return match.groupValues[1].uppercase()
+    return ('A' + index).toString()
+}
+
+
 @Composable
 private fun PracticeFilterDropdown(
     selectedValue: String,
@@ -725,7 +738,7 @@ private fun PracticeRunnerView(
     checkAnswerCorrect: (Question, String) -> Boolean,
     onRequestAiExplanation: (Question) -> Unit,
     onDiscussWithAi: (Question) -> Unit,
-    onSelectAnswer: (String, String) -> Unit,
+    onSelectAnswer: (String, String, Boolean) -> Unit,
     onNavigateIndex: (Int) -> Unit,
     onFinishSession: () -> Unit,
     onExit: () -> Unit
@@ -946,12 +959,50 @@ private fun PracticeRunnerView(
                             }
                         }
 
-                        if (question.questionType == "NUMERICAL" || question.options.isEmpty()) {
+                        val qTypeUpper = question.questionType.trim().uppercase()
+                        val isMsq = qTypeUpper == "MSQ"
+                        val isNatOrText = qTypeUpper == "NUMERICAL" || qTypeUpper == "NAT" || qTypeUpper == "TEXT" || question.options.isEmpty()
+
+                        if (isMsq && !isNatOrText) {
+                            item {
+                                Surface(
+                                    color = pyqColors.amberContainer,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, pyqColors.amberAccent.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckBox,
+                                            contentDescription = null,
+                                            tint = pyqColors.onAmberContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "MSQ • Select one or more options",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = pyqColors.onAmberContainer
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isNatOrText) {
                             item {
                                 OutlinedTextField(
                                     value = numericalDraft,
                                     onValueChange = { numericalDraft = it },
-                                    label = { Text("Enter Numerical Answer") },
+                                    label = {
+                                        Text(
+                                            if (qTypeUpper == "TEXT") "Enter Answer" else "Enter Numerical Answer (NAT)"
+                                        )
+                                    },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
@@ -960,7 +1011,7 @@ private fun PracticeRunnerView(
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 Button(
-                                    onClick = { onSelectAnswer(question.id, numericalDraft.trim()) },
+                                    onClick = { onSelectAnswer(question.id, numericalDraft.trim(), true) },
                                     enabled = numericalDraft.isNotBlank(),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -979,16 +1030,27 @@ private fun PracticeRunnerView(
                                 }
                             }
                         } else {
+                            val answerSep = Regex("[,;/\\s]+")
+                            val selectedSet = currentAnswer.uppercase()
+                                .split(answerSep)
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .toSet()
+                            val officialSet = question.officialAnswer.uppercase()
+                                .split(answerSep)
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .toSet()
+
                             items(question.options.indices.toList(), key = { "${question.id}_$it" }) { idx ->
                                 val option = question.options[idx]
-                                val keyChar = option.take(1).uppercase()
-                                val selected = if (question.questionType == "MSQ") {
-                                    currentAnswer.split(",").map { it.trim() }.contains(keyChar)
+                                val keyChar = extractPracticeOptionKey(option, idx)
+                                val selected = if (isMsq) {
+                                    keyChar in selectedSet
                                 } else {
-                                    currentAnswer.equals(keyChar, ignoreCase = true)
+                                    currentAnswer.trim().equals(keyChar, ignoreCase = true)
                                 }
-                                val isCorrectOption = question.officialAnswer.uppercase()
-                                    .split(",").map { it.trim() }.contains(keyChar)
+                                val isCorrectOption = keyChar in officialSet
 
                                 val borderColor = when {
                                     isEvaluated && isCorrectOption -> VerifiedEmerald
@@ -1014,22 +1076,96 @@ private fun PracticeRunnerView(
                                     border = BorderStroke(if (selected || (isEvaluated && isCorrectOption)) 1.5.dp else 1.dp, borderColor),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
                                         .testTag("practice_option_$idx")
-                                        .clickable {
-                                            val nextAns = if (question.questionType == "MSQ") {
-                                                val set = currentAnswer.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
-                                                if (set.contains(keyChar)) set.remove(keyChar) else set.add(keyChar)
-                                                set.sorted().joinToString(",")
-                                            } else keyChar
-                                            onSelectAnswer(question.id, nextAns)
+                                        .clickable(enabled = !isEvaluated) {
+                                            if (isMsq) {
+                                                val nextSet = selectedSet.toMutableSet()
+                                                if (keyChar in nextSet) nextSet.remove(keyChar) else nextSet.add(keyChar)
+                                                val nextAns = nextSet.sorted().joinToString(", ")
+                                                onSelectAnswer(question.id, nextAns, false)
+                                            } else {
+                                                onSelectAnswer(question.id, keyChar, true)
+                                            }
                                         }
                                 ) {
-                                    Text(
-                                        text = option,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = textColor,
-                                        modifier = Modifier.padding(14.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        if (isMsq) {
+                                            Icon(
+                                                imageVector = if (selected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                                contentDescription = if (selected) "Selected option $keyChar" else "Select option $keyChar",
+                                                tint = when {
+                                                    isEvaluated && isCorrectOption -> VerifiedEmerald
+                                                    isEvaluated && selected && !isCorrectOption -> ErrorCoral
+                                                    selected -> MaterialTheme.colorScheme.primary
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = option,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = textColor,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isEvaluated && isCorrectOption) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = "Correct option",
+                                                tint = VerifiedEmerald,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        } else if (isEvaluated && selected && !isCorrectOption) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Cancel,
+                                                contentDescription = "Incorrect option",
+                                                tint = ErrorCoral,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (isMsq && !isEvaluated) {
+                                item {
+                                    val selectedDisplay = selectedSet.sorted().joinToString(", ")
+                                    if (session.config.immediateFeedback) {
+                                        Button(
+                                            onClick = { onSelectAnswer(question.id, selectedDisplay, true) },
+                                            enabled = selectedSet.isNotEmpty(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("practice_submit_msq_button")
+                                        ) {
+                                            Text(
+                                                text = if (selectedSet.isEmpty()) {
+                                                    "Select Options to Check Answer"
+                                                } else {
+                                                    "Check Official Answer ($selectedDisplay)"
+                                                },
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    } else if (selectedSet.isNotEmpty()) {
+                                        Text(
+                                            text = "Selected options: $selectedDisplay (tap options to toggle)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -947,7 +947,8 @@ class PyqRepository(
         defaultTopic: String,
         rawText: String,
         sourceName: String,
-        existingQuestions: List<Question>
+        existingQuestions: List<Question>,
+        questionTypeOverride: String? = null
     ): Result<String> {
         val uid = requireUserId()
         val parsed = parseNormalTextQuestions(
@@ -957,7 +958,8 @@ class PyqRepository(
             defaultYear = defaultYear,
             defaultSubject = defaultSubject,
             defaultTopic = defaultTopic,
-            sourceName = sourceName
+            sourceName = sourceName,
+            questionTypeOverride = questionTypeOverride
         )
         if (parsed.isEmpty()) {
             return Result.failure(
@@ -1007,6 +1009,25 @@ class PyqRepository(
         }
     }
 
+    private fun normalizeQuestionType(
+        rawType: String?,
+        options: List<String>,
+        officialAnswer: String
+    ): String {
+        val clean = rawType?.trim()?.uppercase(Locale.US).orEmpty()
+        return when (clean) {
+            "MCQ", "SINGLE", "SINGLE_CHOICE", "SINGLE CHOICE" -> "MCQ"
+            "MSQ", "MULTI", "MULTIPLE", "MULTI_SELECT", "MULTIPLE CHOICE" -> "MSQ"
+            "NAT", "NUMERICAL", "NUMERIC", "INTEGER", "NUM", "NUMERICAL ANSWER TYPE" -> "NUMERICAL"
+            "TEXT", "SUBJECTIVE", "DESCRIPTIVE", "SHORT_ANSWER", "SHORT ANSWER" -> "TEXT"
+            else -> when {
+                options.isEmpty() -> "NUMERICAL"
+                Regex("^[A-F](\\s*[,;/]\\s*[A-F])+$", RegexOption.IGNORE_CASE).matches(officialAnswer.trim()) -> "MSQ"
+                else -> "MCQ"
+            }
+        }
+    }
+
     private fun parseNormalTextQuestions(
         rawText: String,
         exam: Exam,
@@ -1014,7 +1035,8 @@ class PyqRepository(
         defaultYear: Int,
         defaultSubject: String,
         defaultTopic: String,
-        sourceName: String
+        sourceName: String,
+        questionTypeOverride: String? = null
     ): List<Question> {
         val cleaned = rawText.replace("\r\n", "\n").trim()
         if (cleaned.isBlank()) return emptyList()
@@ -1047,6 +1069,10 @@ class PyqRepository(
         val subjRegex = Regex("^(?:Subject|विषय)\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
         val topicRegex = Regex("^(?:Topic|Chapter|अध्याय)\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
         val yearRegex = Regex("^(?:Year|वर्ष)\\s*[:\\-]\\s*(\\d{4})$", RegexOption.IGNORE_CASE)
+        val typeRegex = Regex("^(?:Type|QuestionType|प्रकार)\\s*[:\\-]\\s*(.+)$", RegexOption.IGNORE_CASE)
+
+        val normalizedOverride = questionTypeOverride?.trim()?.uppercase(Locale.US)
+            ?.takeIf { it.isNotEmpty() && it != "AUTO" }
 
         val result = mutableListOf<Question>()
         blocks.forEachIndexed { idx, blockLines ->
@@ -1057,6 +1083,7 @@ class PyqRepository(
             var subj = defaultSubject.ifBlank { exam.subjects.firstOrNull() ?: "General" }
             var topic = defaultTopic.ifBlank { "General" }
             var year = defaultYear.coerceIn(1950, 2035)
+            var inlineType: String? = null
 
             blockLines.forEach { line ->
                 val optMatch = optionRegex.matchEntire(line)
@@ -1065,6 +1092,7 @@ class PyqRepository(
                 val subjMatch = subjRegex.matchEntire(line)
                 val topicMatch = topicRegex.matchEntire(line)
                 val yearMatch = yearRegex.matchEntire(line)
+                val typeMatch = typeRegex.matchEntire(line)
 
                 when {
                     ansMatch != null -> ans = ansMatch.groupValues[1].trim().take(500)
@@ -1072,6 +1100,7 @@ class PyqRepository(
                     subjMatch != null -> subj = subjMatch.groupValues[1].trim().take(100)
                     topicMatch != null -> topic = topicMatch.groupValues[1].trim().take(120)
                     yearMatch != null -> year = yearMatch.groupValues[1].toIntOrNull()?.coerceIn(1950, 2035) ?: year
+                    typeMatch != null -> inlineType = typeMatch.groupValues[1].trim()
                     optMatch != null -> {
                         val letter = optMatch.groupValues[1].uppercase(Locale.US)
                         val body = optMatch.groupValues[2].trim()
@@ -1089,6 +1118,7 @@ class PyqRepository(
                 val knownSubjects = ExamCatalogHelper.resolvedSubjects(exam, cleanBranch)
                 val canonicalSubj = ExamCatalogHelper.resolveCanonicalSubjectName(subj, knownSubjects).take(100)
                 val cleanTopic = ExamCatalogHelper.cleanLabel(topic).ifBlank { "General" }.take(120)
+                val resolvedType = normalizeQuestionType(normalizedOverride ?: inlineType, options, ans)
                 result.add(
                     Question(
                         examId = exam.id,
@@ -1102,7 +1132,7 @@ class PyqRepository(
                         questionNumber = idx + 1,
                         questionText = stem.take(4000),
                         normalizedText = PyqMatcher.normalizeText(stem).take(4000),
-                        questionType = if (options.isEmpty()) "NUMERICAL" else "MCQ",
+                        questionType = resolvedType,
                         difficulty = "Medium",
                         options = options.take(6),
                         officialAnswer = ans.ifBlank { "A" },
@@ -1123,7 +1153,8 @@ class PyqRepository(
         subBranch: String?,
         jsonPayload: String,
         sourceName: String,
-        existingQuestions: List<Question>
+        existingQuestions: List<Question>,
+        questionTypeOverride: String? = null
     ): Result<String> {
         val uid = requireUserId()
         return try {
@@ -1137,6 +1168,9 @@ class PyqRepository(
                     ?: throw IllegalArgumentException("JSON object must contain a \"questions\" array.")
                 else -> throw IllegalArgumentException("JSON file must contain an array of questions or a {\"questions\": [...]} object.")
             }
+
+            val normalizedOverride = questionTypeOverride?.trim()?.uppercase(Locale.US)
+                ?.takeIf { it.isNotEmpty() && it != "AUTO" }
 
             val seenFingerprints = existingQuestions.map { it.normalizedText }.toMutableSet()
             val toWrite = mutableListOf<Question>()
@@ -1167,13 +1201,22 @@ class PyqRepository(
                 val topicName = ExamCatalogHelper.cleanLabel(
                     obj.optString("topicName", obj.optString("topic", "General"))
                 ).ifBlank { "General" }.take(120)
-                val officialAnswer = obj.optString("officialAnswer", obj.optString("answer", "A"))
-                    .trim().ifBlank { "A" }.take(500)
+                val officialAnswer = extractOfficialAnswer(obj).ifBlank { "A" }.take(500)
                 val verifiedSolution = obj.optString(
                     "verifiedSolution",
                     obj.optString("explanation", obj.optString("solution", ""))
                 ).trim().take(5000)
-                val defaultType = if (options.isEmpty()) "NUMERICAL" else "MCQ"
+                val rawJsonType = obj.optString("questionType", obj.optString("type", ""))
+                val resolvedType = normalizeQuestionType(
+                    rawType = normalizedOverride ?: rawJsonType,
+                    options = options,
+                    officialAnswer = officialAnswer
+                )
+                val finalOptions = if (normalizedOverride == "NUMERICAL" || normalizedOverride == "TEXT") {
+                    emptyList()
+                } else {
+                    options
+                }
 
                 toWrite.add(
                     Question(
@@ -1188,11 +1231,10 @@ class PyqRepository(
                         questionNumber = obj.optInt("questionNumber", i + 1).coerceIn(1, 500),
                         questionText = text.take(4000),
                         normalizedText = norm.take(4000),
-                        questionType = obj.optString("questionType", defaultType)
-                            .takeIf { it in listOf("MCQ", "MSQ", "NUMERICAL", "TEXT") } ?: defaultType,
+                        questionType = resolvedType,
                         difficulty = obj.optString("difficulty", "Medium")
                             .takeIf { it in listOf("Easy", "Medium", "Hard") } ?: "Medium",
-                        options = options,
+                        options = finalOptions,
                         officialAnswer = officialAnswer,
                         verifiedSolution = verifiedSolution,
                         conceptTags = listOf(topicName.take(60)),
@@ -1203,6 +1245,10 @@ class PyqRepository(
                 )
             }
 
+            val typeNote = normalizedOverride?.let {
+                val label = if (it == "NUMERICAL") "NAT (Numerical)" else it
+                " [Type: $label]"
+            }.orEmpty()
             val importAuditMap = mapOf(
                 "adminUid" to uid,
                 "sourceName" to sourceName.ifBlank { "JSON File Import" }.take(200),
@@ -1212,7 +1258,7 @@ class PyqRepository(
                 "importedCount" to toWrite.size,
                 "duplicateSkippedCount" to duplicates,
                 "status" to "pending_review",
-                "notes" to "Staged ${toWrite.size} record(s) from JSON file; skipped $duplicates duplicate(s).",
+                "notes" to "Staged ${toWrite.size} record(s) from JSON file$typeNote; skipped $duplicates duplicate(s).",
                 "createdAt" to FieldValue.serverTimestamp()
             )
 
@@ -1322,6 +1368,51 @@ class PyqRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "questions")
+            Result.failure(e)
+        }
+    }
+
+    private fun extractOfficialAnswer(obj: JSONObject): String {
+        val rawVal = when {
+            obj.has("officialAnswer") && !obj.isNull("officialAnswer") -> obj.opt("officialAnswer")
+            obj.has("answer") && !obj.isNull("answer") -> obj.opt("answer")
+            obj.has("correctAnswer") && !obj.isNull("correctAnswer") -> obj.opt("correctAnswer")
+            else -> null
+        }
+        return when (rawVal) {
+            is JSONArray -> (0 until rawVal.length())
+                .mapNotNull { idx -> rawVal.optString(idx, "").trim().takeIf { it.isNotEmpty() } }
+                .joinToString(", ")
+            is JSONObject -> {
+                val minVal = rawVal.optString("min", "").trim()
+                val maxVal = rawVal.optString("max", "").trim()
+                if (minVal.isNotEmpty() && maxVal.isNotEmpty()) "$minVal to $maxVal"
+                else rawVal.optString("value", "").trim()
+            }
+            else -> rawVal?.toString()?.trim().orEmpty()
+        }
+    }
+
+    suspend fun updateQuestionType(questionId: String, newType: String): Result<Unit> {
+        val docRef = db.collection("questions").document(questionId)
+        val normalized = when (newType.trim().uppercase(Locale.US)) {
+            "NAT", "NUMERICAL" -> "NUMERICAL"
+            "MSQ" -> "MSQ"
+            "TEXT" -> "TEXT"
+            else -> "MCQ"
+        }
+        return try {
+            docRef.update(
+                mapOf(
+                    "questionType" to normalized,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
             Result.failure(e)
         }
     }

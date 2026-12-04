@@ -402,6 +402,9 @@
       examSubjectScopes: {},
       // Per-exam selected subject for chapter management: { [examId]: subjectName }
       examChapterSubjects: {},
+      // Question Type selection for uploads ("AUTO", "MCQ", "MSQ", "NUMERICAL" [NAT], "TEXT")
+      uploadQuestionType: "AUTO",
+      singleQuestionType: "MCQ",
       // JSON file upload state
       jsonFileName: "",
       jsonFileSource: "",
@@ -587,13 +590,77 @@
       return ascii.length >= 2 ? ascii.slice(0, 32) : "exam_" + Date.now();
     }
 
+    function extractOfficialAnswer(o) {
+      const raw = o.officialAnswer ?? o.answer ?? o.correctAnswer ?? "";
+      if (Array.isArray(raw)) {
+        return raw.map(v => String(v ?? "").trim()).filter(Boolean).join(", ");
+      }
+      if (raw && typeof raw === "object") {
+        const minV = String(raw.min ?? "").trim();
+        const maxV = String(raw.max ?? "").trim();
+        if (minV && maxV) return `${minV} to ${maxV}`;
+        return String(raw.value ?? "").trim();
+      }
+      return String(raw ?? "").trim();
+    }
+
+    function normalizeQuestionType(rawType, options = [], officialAnswer = "") {
+      const clean = String(rawType || "").trim().toUpperCase();
+      if (["MCQ", "SINGLE", "SINGLE_CHOICE", "SINGLE CHOICE"].includes(clean)) return "MCQ";
+      if (["MSQ", "MULTI", "MULTIPLE", "MULTI_SELECT", "MULTIPLE CHOICE"].includes(clean)) return "MSQ";
+      if (["NAT", "NUMERICAL", "NUMERIC", "INTEGER", "NUM", "NUMERICAL ANSWER TYPE"].includes(clean)) return "NUMERICAL";
+      if (["TEXT", "SUBJECTIVE", "DESCRIPTIVE", "SHORT_ANSWER", "SHORT ANSWER"].includes(clean)) return "TEXT";
+      if (!options || options.length === 0) return "NUMERICAL";
+      if (/^[A-F](\s*[,;/]\s*[A-F])+$/i.test(String(officialAnswer || "").trim())) return "MSQ";
+      return "MCQ";
+    }
+
+    function questionTypeLabel(type) {
+      const t = String(type || "").toUpperCase();
+      if (t === "AUTO") return "Auto";
+      if (t === "NUMERICAL" || t === "NAT") return "NAT";
+      if (t === "TEXT") return "Text";
+      return t || "MCQ";
+    }
+
+    function renderQuestionTypePicker(selectedType, includeAuto, onSelect) {
+      const choices = [
+        ...(includeAuto ? [["AUTO", "Auto"]] : []),
+        ["MCQ", "MCQ"],
+        ["MSQ", "MSQ"],
+        ["NUMERICAL", "NAT"],
+        ["TEXT", "Text"]
+      ];
+      const helper = {
+        AUTO: "Auto: detects MCQ, MSQ, NAT, or Text per question from the file.",
+        MCQ: "Manual MCQ: locks every uploaded question as Single-Choice MCQ.",
+        MSQ: "Manual MSQ: locks every uploaded question as Multi-Select MSQ (e.g. A, C).",
+        NUMERICAL: "Manual NAT: locks every uploaded question as Numerical Answer Type (clears stray options).",
+        TEXT: "Manual Text: locks every uploaded question as Text / Subjective."
+      }[selectedType] || "";
+      return el("div", { class: "col", style: "gap: 6px;" },
+        el("div", { style: "font-size: 13px; font-weight: 600;" }, includeAuto ? "Question Type (Auto or Manual)" : "Question Type (Manual)"),
+        el("div", { class: "row" },
+          ...choices.map(([val, label]) =>
+            el("button", {
+              type: "button",
+              class: "small" + (selectedType === val ? " active" : ""),
+              onClick: () => onSelect(val)
+            }, label)
+          )
+        ),
+        helper ? el("div", { class: "muted", style: "font-size: 12px;" }, helper) : null
+      );
+    }
+
     // Normal Text parser matching Android PYQora (supports English & Hindi markers)
-    function parseNormalText(raw, exam, subBranch, defYear, defSubject, defTopic, sourceName) {
+    function parseNormalText(raw, exam, subBranch, defYear, defSubject, defTopic, sourceName, questionTypeOverride = null) {
       const blocks = raw.replace(/\r\n/g, "\n").split(/\n\s*\n+/).map(b => b.trim()).filter(Boolean);
+      const overrideVal = questionTypeOverride && questionTypeOverride !== "AUTO" ? questionTypeOverride : null;
       const out = [];
       blocks.forEach((block, idx) => {
         const lines = block.split("\n").map(l => l.trim()).filter(Boolean);
-        let qParts = [], options = [], answer = "A", solution = "", subject = defSubject, topic = defTopic, year = defYear;
+        let qParts = [], options = [], answer = "A", solution = "", subject = defSubject, topic = defTopic, year = defYear, inlineType = "";
         for (const line of lines) {
           let m;
           if ((m = line.match(/^(?:Ans|Answer|Key|उत्तर)\s*[:.\-]\s*(.+)$/i))) {
@@ -606,6 +673,8 @@
             topic = m[1].trim();
           } else if ((m = line.match(/^(?:Year|वर्ष)\s*[:.\-]\s*(\d{4})/i))) {
             year = Number(m[1]) || defYear;
+          } else if ((m = line.match(/^(?:Type|QuestionType|प्रकार)\s*[:.\-]\s*(.+)$/i))) {
+            inlineType = m[1].trim();
           } else if ((m = line.match(/^(?:\(?([A-Da-d])\)?[).:\-])\s*(.+)$/))) {
             options.push(`${m[1].toUpperCase()}) ${m[2].trim()}`);
           } else {
@@ -619,6 +688,7 @@
           const knownSubjs = resolvedSubjects(exam, subBranch || null);
           const canonicalSubj = resolveCanonicalSubjectName(subject, knownSubjs).slice(0, 100);
           const cleanTopic = (cleanLabel(topic) || "General").slice(0, 120);
+          const resolvedType = normalizeQuestionType(overrideVal || inlineType, options, answer);
           out.push({
             examId: exam.id,
             examShortName: (exam.shortName || "Exam").slice(0, 30),
@@ -631,7 +701,7 @@
             questionNumber: Math.min(500, Math.max(1, idx + 1)),
             questionText: questionText.slice(0, 4000),
             normalizedText: normalizeText(questionText),
-            questionType: options.length === 0 ? "NUMERICAL" : "MCQ",
+            questionType: resolvedType,
             difficulty: "Medium",
             options: options.slice(0, 6),
             officialAnswer: (answer || "A").slice(0, 500),
@@ -805,6 +875,19 @@
           options: ["A) 15 अगस्त 1947", "B) 26 नवम्बर 1949", "C) 26 जनवरी 1950", "D) 2 अक्टूबर 1950"],
           officialAnswer: "C",
           verifiedSolution: "भारत का संविधान 26 जनवरी 1950 को पूर्ण रूप से लागू हुआ।"
+        },
+        {
+          year: 2024,
+          shift: "Shift 1",
+          subjectName: targetExam?.subjects?.[0] || "Mathematics",
+          topicName: "Calculus",
+          questionNumber: 3,
+          questionText: "Find the value of the definite integral of 2x from x = 0 to x = 5.",
+          questionType: "NAT",
+          difficulty: "Easy",
+          options: [],
+          officialAnswer: "25",
+          verifiedSolution: "The integral of 2x is x^2. Evaluated from 0 to 5, 5^2 - 0 = 25."
         }
       ];
       const blob = new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" });
@@ -1007,12 +1090,22 @@
             }, subj))
           ) : null,
           el("div", { class: "grid-2" }, tIn, srcIn),
+          renderQuestionTypePicker(state.uploadQuestionType, true, (v) => { state.uploadQuestionType = v; render(); }),
           txt,
           el("button", {
             class: "primary",
             onClick: async () => {
               try {
-                const parsed = parseNormalText(txt.value, targetExam, state.selectedSubBranch || null, Number(yIn.value) || 2024, sIn.value.trim(), tIn.value.trim(), srcIn.value.trim());
+                const parsed = parseNormalText(
+                  txt.value,
+                  targetExam,
+                  state.selectedSubBranch || null,
+                  Number(yIn.value) || 2024,
+                  sIn.value.trim(),
+                  tIn.value.trim(),
+                  srcIn.value.trim(),
+                  state.uploadQuestionType
+                );
                 if (!parsed.length) return showToast("No valid questions detected.");
                 await stageQuestionList(parsed, targetExam, "TEXT", srcIn.value.trim());
                 txt.value = "";
@@ -1020,7 +1113,7 @@
                 showToast("Upload failed: " + e.message);
               }
             }
-          }, "Parse & Stage Normal Text")
+          }, state.uploadQuestionType === "AUTO" ? "Parse & Stage Normal Text" : `Parse & Stage as ${questionTypeLabel(state.uploadQuestionType)}`)
         );
       } else if (state.importMode === "json") {
         const srcIn = el("input", {
@@ -1081,7 +1174,7 @@
           }
         },
           el("div", { class: "dropzone-title" }, state.jsonFileName ? `Selected: ${state.jsonFileName}` : "Drop a .json file here or click to browse"),
-          el("p", { class: "muted" }, "Accepts a full .json file with a top-level array [...] or { \"questions\": [...] } — supports large papers automatically.")
+          el("p", { class: "muted" }, "Accepts a full .json file with a top-level array [...] or { \"questions\": [...] } — supports MCQ, MSQ, NAT, and Text.")
         );
 
         formCard.append(
@@ -1094,6 +1187,7 @@
             }, "Download Sample .json")
           ),
           srcIn,
+          renderQuestionTypePicker(state.uploadQuestionType, true, (v) => { state.uploadQuestionType = v; render(); }),
           fileInput,
           dropzone
         );
@@ -1103,10 +1197,34 @@
         }
 
         if (state.jsonParsedItems.length > 0) {
+          let cMcq = 0, cMsq = 0, cNat = 0, cText = 0, missingOpts = 0, hasOpts = 0;
+          state.jsonParsedItems.forEach(o => {
+            const opts = Array.isArray(o.options) ? o.options.filter(x => String(x || "").trim()) : [];
+            if (opts.length < 2) missingOpts++; else hasOpts++;
+            const ans = extractOfficialAnswer(o);
+            const qt = state.uploadQuestionType !== "AUTO"
+              ? state.uploadQuestionType
+              : normalizeQuestionType(o.questionType || o.type, opts, ans);
+            if (qt === "MCQ") cMcq++;
+            else if (qt === "MSQ") cMsq++;
+            else if (qt === "NUMERICAL") cNat++;
+            else cText++;
+          });
+          const breakdownParts = [
+            cMcq ? `MCQ: ${cMcq}` : "",
+            cMsq ? `MSQ: ${cMsq}` : "",
+            cNat ? `NAT: ${cNat}` : "",
+            cText ? `Text: ${cText}` : ""
+          ].filter(Boolean).join(" • ");
+          const typeBadgeText = state.uploadQuestionType === "AUTO"
+            ? `Auto (${breakdownParts})`
+            : `Manual Lock: ALL ${state.jsonParsedItems.length} → ${questionTypeLabel(state.uploadQuestionType)}`;
+
           const previewBox = el("div", { class: "file-summary" },
             el("div", { class: "between" },
               el("div", { class: "row" },
                 el("span", { class: "badge" }, `${state.jsonParsedItems.length} valid question(s)`),
+                el("span", { class: "badge amber" }, typeBadgeText),
                 state.jsonRawCount > state.jsonParsedItems.length
                   ? el("span", { class: "muted" }, `(${state.jsonRawCount - state.jsonParsedItems.length} skipped — missing text)`)
                   : null
@@ -1125,12 +1243,27 @@
               }, "Clear File")
             )
           );
+          if ((state.uploadQuestionType === "MCQ" || state.uploadQuestionType === "MSQ") && missingOpts > 0) {
+            previewBox.appendChild(el("div", { class: "error-box" },
+              `Warning: ${missingOpts} question(s) in this file have fewer than 2 options. Switch to NAT or Auto if this file contains numerical questions.`
+            ));
+          } else if (state.uploadQuestionType === "NUMERICAL" && hasOpts > 0) {
+            previewBox.appendChild(el("div", { class: "info-box" },
+              `NAT manual lock active: options on ${hasOpts} question(s) will be cleared so students see a numerical input box.`
+            ));
+          }
           state.jsonParsedItems.slice(0, 3).forEach((o, i) => {
             const stem = String(o.questionText || o.question || "").trim();
             const subj = String(o.subjectName || o.subject || targetExam.subjects?.[0] || "General");
             const yr = Number(o.year) || 2024;
+            const opts = Array.isArray(o.options) ? o.options : [];
+            const ans = extractOfficialAnswer(o);
+            const qType = state.uploadQuestionType !== "AUTO"
+              ? state.uploadQuestionType
+              : normalizeQuestionType(o.questionType || o.type, opts, ans);
+            const typeDisp = qType === "NUMERICAL" ? "NAT" : qType;
             previewBox.appendChild(el("div", { class: "preview-item" },
-              `${i + 1}. [${yr} • ${subj}] ${stem.slice(0, 140)}${stem.length > 140 ? "…" : ""}`
+              `${i + 1}. [${yr} • ${subj} • ${typeDisp}] ${stem.slice(0, 140)}${stem.length > 140 ? "…" : ""}`
             ));
           });
           if (state.jsonParsedItems.length > 3) {
@@ -1139,6 +1272,7 @@
           formCard.appendChild(previewBox);
         }
 
+        const jsonTypeTag = state.uploadQuestionType === "AUTO" ? "" : `${questionTypeLabel(state.uploadQuestionType)} `;
         formCard.appendChild(
           el("button", {
             class: "primary",
@@ -1147,16 +1281,19 @@
               state.jsonUploading = true;
               render();
               try {
+                const overrideVal = state.uploadQuestionType !== "AUTO" ? state.uploadQuestionType : null;
                 const mapped = state.jsonParsedItems.map((o, idx) => {
                   const safeYear = Math.min(2035, Math.max(1950, Number(o.year) || 2024));
                   const stem = String(o.questionText || o.question || "").trim();
-                  const opts = Array.isArray(o.options) ? o.options.slice(0, 6).map(String) : [];
+                  const rawOpts = Array.isArray(o.options) ? o.options.slice(0, 6).map(String) : [];
                   const branchVal = state.selectedSubBranch || (o.subBranch ? String(o.subBranch).trim() : "");
                   const knownSubjs = resolvedSubjects(targetExam, branchVal || null);
                   const subj = resolveCanonicalSubjectName(o.subjectName || o.subject || knownSubjs[0] || "General", knownSubjs).slice(0, 100);
                   const topic = (cleanLabel(o.topicName || o.topic) || "General").slice(0, 120);
-                  const ans = String(o.officialAnswer || o.answer || "A").slice(0, 500);
+                  const ans = (extractOfficialAnswer(o) || "A").slice(0, 500);
                   const sol = String(o.verifiedSolution || o.explanation || o.solution || "").slice(0, 5000);
+                  const resolvedType = normalizeQuestionType(overrideVal || o.questionType || o.type, rawOpts, ans);
+                  const opts = (overrideVal === "NUMERICAL" || overrideVal === "TEXT") ? [] : rawOpts;
                   return {
                     examId: targetExam.id,
                     examShortName: (targetExam.shortName || "Exam").slice(0, 30),
@@ -1169,7 +1306,7 @@
                     questionNumber: Math.min(500, Math.max(1, Number(o.questionNumber) || idx + 1)),
                     questionText: stem.slice(0, 4000),
                     normalizedText: normalizeText(stem),
-                    questionType: ["MCQ", "MSQ", "NUMERICAL", "TEXT"].includes(o.questionType) ? o.questionType : (opts.length ? "MCQ" : "NUMERICAL"),
+                    questionType: resolvedType,
                     difficulty: ["Easy", "Medium", "Hard"].includes(o.difficulty) ? o.difficulty : "Medium",
                     options: opts,
                     officialAnswer: ans,
@@ -1197,7 +1334,7 @@
             }
           }, state.jsonUploading
             ? "Uploading JSON File..."
-            : (state.jsonParsedItems.length > 0 ? `Upload & Stage ${state.jsonParsedItems.length} Question(s)` : "Select a .json File to Upload"))
+            : (state.jsonParsedItems.length > 0 ? `Upload & Stage ${state.jsonParsedItems.length} ${jsonTypeTag}Question(s)` : "Select a .json File to Upload"))
         );
       } else {
         const yIn = el("input", { value: "2024", placeholder: "Year" });
@@ -1205,8 +1342,16 @@
         const tIn = el("input", { value: "General", placeholder: "Chapter / Topic" });
         const qIn = el("textarea", { placeholder: "Question statement (English or हिंदी)" });
         const optsIn = el("textarea", { placeholder: "A) Option 1\nB) Option 2\nC) Option 3\nD) Option 4" });
-        const ansIn = el("input", { value: "A", placeholder: "Official Key (A/B/C/D or number)" });
+        const ansPlaceholder = state.singleQuestionType === "MSQ"
+          ? "Official Keys (e.g. A, C)"
+          : state.singleQuestionType === "NUMERICAL"
+            ? "Numerical Answer (NAT, e.g. 42.5)"
+            : state.singleQuestionType === "TEXT"
+              ? "Expected Answer"
+              : "Official Key (A/B/C/D)";
+        const ansIn = el("input", { value: state.singleQuestionType === "NUMERICAL" ? "" : "A", placeholder: ansPlaceholder });
         const solIn = el("textarea", { placeholder: "Verified solution (optional)" });
+        const showOpts = state.singleQuestionType === "MCQ" || state.singleQuestionType === "MSQ";
         formCard.append(
           el("h3", {}, "Add Single Question"),
           el("div", { class: "grid-2" }, yIn, sIn),
@@ -1217,15 +1362,20 @@
               onClick: () => { sIn.value = subj; }
             }, subj))
           ) : null,
+          renderQuestionTypePicker(state.singleQuestionType, false, (v) => { state.singleQuestionType = v; render(); }),
           el("div", { class: "grid-2" }, tIn, ansIn),
-          qIn, optsIn, solIn,
+          qIn,
+          showOpts ? optsIn : null,
+          solIn,
           el("button", {
             class: "primary",
             onClick: async () => {
               const stem = qIn.value.trim();
               if (stem.length < 6) return showToast("Enter at least 6 characters for question text.");
-              const opts = optsIn.value.split("\n").map(l => l.trim()).filter(Boolean).slice(0, 6);
+              const opts = showOpts ? optsIn.value.split("\n").map(l => l.trim()).filter(Boolean).slice(0, 6) : [];
               const safeYear = Math.min(2035, Math.max(1950, Number(yIn.value) || 2024));
+              const knownSubjs = resolvedSubjects(targetExam, state.selectedSubBranch || null);
+              const canonicalSubj = resolveCanonicalSubjectName(sIn.value.trim() || knownSubjs[0] || "General", knownSubjs).slice(0, 100);
               try {
                 await stageQuestionList([{
                   examId: targetExam.id,
@@ -1234,17 +1384,17 @@
                   paperId: `${targetExam.id}_${safeYear}_manual`.replace(/[^a-zA-Z0-9_\-]/g, "_").slice(0, 120),
                   year: safeYear,
                   shift: "Single Web Entry",
-                  subjectName: (sIn.value.trim() || "General").slice(0, 100),
-                  topicName: (tIn.value.trim() || "General").slice(0, 120),
+                  subjectName: canonicalSubj,
+                  topicName: (cleanLabel(tIn.value) || "General").slice(0, 120),
                   questionNumber: 1,
                   questionText: stem.slice(0, 4000),
                   normalizedText: normalizeText(stem),
-                  questionType: opts.length ? "MCQ" : "NUMERICAL",
+                  questionType: state.singleQuestionType,
                   difficulty: "Medium",
                   options: opts,
                   officialAnswer: (ansIn.value.trim() || "A").slice(0, 500),
                   verifiedSolution: solIn.value.trim().slice(0, 5000),
-                  conceptTags: [(tIn.value.trim() || "General").slice(0, 60)],
+                  conceptTags: [(cleanLabel(tIn.value) || "General").slice(0, 60)],
                   importantFormulas: [],
                   verificationStatus: "pending_review",
                   sourceReference: "Admin Web Manual",
@@ -1256,7 +1406,7 @@
                 showToast("Save failed: " + e.message);
               }
             }
-          }, "Stage Question")
+          }, `Stage ${questionTypeLabel(state.singleQuestionType)} Question`)
         );
       }
       return el("div", { class: "col" }, topCard, formCard);
@@ -1817,17 +1967,34 @@
           });
           cb.checked = checked;
 
+          const qTypeDisp = q.questionType === "NUMERICAL" ? "NAT" : (q.questionType || "MCQ");
           wrap.appendChild(el("div", { class: "card col" + (checked ? " q-card-selected" : "") },
             el("div", { class: "between" },
               el("div", { class: "row" },
                 cb,
                 el("span", { class: "badge" }, `${q.examShortName || ""}${q.subBranch ? " (" + q.subBranch + ")" : ""} ${q.year || ""} • ${q.subjectName || ""} • ${q.topicName || ""}`),
+                el("span", { class: "badge" }, qTypeDisp),
                 issue ? el("span", { class: "badge amber" }, `Format Issue: ${issue}`) : null
               ),
               el("span", { class: "muted" }, `${(q.verificationStatus || "").toUpperCase()} • Key: ${q.officialAnswer || ""}`)
             ),
             el("p", {}, q.questionText || ""),
             Array.isArray(q.options) && q.options.length ? el("p", { class: "muted" }, q.options.join("  |  ")) : null,
+            el("div", { class: "row" },
+              el("span", { class: "muted", style: "font-weight:600;" }, "Type:"),
+              ...[["MCQ", "MCQ"], ["MSQ", "MSQ"], ["NUMERICAL", "NAT"], ["TEXT", "Text"]].map(([code, lbl]) =>
+                el("button", {
+                  type: "button",
+                  class: "small" + (q.questionType === code ? " active" : ""),
+                  onClick: () => {
+                    if (q.questionType === code) return;
+                    updateDoc(doc(db, "questions", q.id), { questionType: code, updatedAt: serverTimestamp() })
+                      .then(() => showToast(`Question type updated to ${lbl}.`))
+                      .catch(e => showToast(e.message));
+                  }
+                }, lbl)
+              )
+            ),
             el("div", { class: "row" },
               q.verificationStatus !== "verified" ? el("button", {
                 class: "emerald small",

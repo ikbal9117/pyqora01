@@ -327,6 +327,23 @@
     .option-btn.selected { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-on-soft); }
     .option-btn.correct { border-color: var(--emerald); background: var(--emerald-soft); color: var(--emerald-on-soft); }
     .option-btn.wrong { border-color: var(--coral); background: var(--coral-soft); color: var(--coral-on-soft); }
+    .opt-check {
+      width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0;
+      border: 2px solid var(--border-strong); background: var(--surface);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; color: #fff;
+    }
+    .option-btn.selected .opt-check { border-color: var(--primary); background: var(--primary); }
+    .option-btn.correct .opt-check { border-color: var(--emerald); background: var(--emerald); }
+    .option-btn.wrong .opt-check { border-color: var(--coral); background: var(--coral); }
+    .msq-hint {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+      border-radius: 8px; font-size: 12px; font-weight: 600;
+      background: #fffbeb; color: #92400e; border: 1px solid #fde68a;
+    }
+    [data-theme="dark"] .msq-hint {
+      background: #451a03; color: #fde68a; border-color: #78350f;
+    }
 
     .solution-box {
       padding: 16px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;
@@ -1424,55 +1441,131 @@
       return wrap;
     }
 
+    function extractOptionKey(opt, idx) {
+      const m = String(opt || "").trim().match(/^\(?([A-Fa-f])\)?[).:\-]\s*/);
+      if (m) return m[1].toUpperCase();
+      return String.fromCharCode(65 + idx);
+    }
+
+    function parseOptionSet(str) {
+      return new Set(
+        String(str || "")
+          .toUpperCase()
+          .split(/[,;/\s]+/)
+          .map(s => s.trim())
+          .filter(Boolean)
+      );
+    }
+
+    function isStudentAnswerCorrect(q, userAnswer) {
+      const expected = String(q.officialAnswer || "").trim().toUpperCase();
+      const actual = String(userAnswer || "").trim().toUpperCase();
+      if (!actual) return false;
+      const qType = String(q.questionType || "MCQ").trim().toUpperCase();
+      if (qType === "MSQ") {
+        const expSet = parseOptionSet(expected);
+        const actSet = parseOptionSet(actual);
+        if (expSet.size === 0 || expSet.size !== actSet.size) return false;
+        for (const k of expSet) { if (!actSet.has(k)) return false; }
+        return true;
+      }
+      if (qType === "NUMERICAL" || qType === "NAT") {
+        const actNum = Number(actual);
+        const rangeMatch = expected.match(/^(-?\d+(?:\.\d+)?)\s*(?:TO|-)\s*(-?\d+(?:\.\d+)?)$/);
+        if (rangeMatch && !Number.isNaN(actNum)) {
+          const low = Math.min(Number(rangeMatch[1]), Number(rangeMatch[2]));
+          const high = Math.max(Number(rangeMatch[1]), Number(rangeMatch[2]));
+          return actNum >= low && actNum <= high;
+        }
+        const expNum = Number(expected);
+        if (!Number.isNaN(expNum) && !Number.isNaN(actNum)) {
+          return Math.abs(expNum - actNum) <= 0.05;
+        }
+        return expected === actual;
+      }
+      return expected === actual || actual.startsWith(`${expected})`);
+    }
+
     function renderQuestionSolver(q, isBookmarked) {
+      const qType = String(q.questionType || "MCQ").trim().toUpperCase();
+      const isMsq = qType === "MSQ";
+      const isNatOrText = qType === "NUMERICAL" || qType === "NAT" || qType === "TEXT" || !Array.isArray(q.options) || q.options.length === 0;
+      const typeLabel = qType === "NUMERICAL" ? "NAT" : qType;
+
       const card = el("div", { class: "card col" },
         el("div", { class: "between" },
-          el("span", { class: "badge" }, `${q.examShortName} ${q.year} • ${q.subjectName} • ${q.topicName}`),
+          el("div", { class: "row" },
+            el("span", { class: "badge" }, `${q.examShortName} ${q.year} • ${q.subjectName} • ${q.topicName}`),
+            el("span", { class: "badge" }, typeLabel)
+          ),
           el("div", { class: "row" },
             el("button", { class: "small", onClick: () => toggleBookmark(q) }, isBookmarked ? "Bookmarked" : "Bookmark"),
             el("button", { class: "small", onClick: () => { state.activeQuestion = null; render(); } }, "Close")
           )
         ),
+        isMsq && !isNatOrText
+          ? el("div", { class: "msq-hint" }, "☑ MSQ • Select one or more options")
+          : null,
         el("p", { class: "question-stem" }, q.questionText || "")
       );
 
-      if (Array.isArray(q.options) && q.options.length > 0) {
-        q.options.forEach(opt => {
-          const key = opt.slice(0, 1).toUpperCase();
-          const isSel = state.selectedAnswer === key;
-          const isOfficial = (q.officialAnswer || "").trim().toUpperCase() === key;
+      const selectedSet = parseOptionSet(state.selectedAnswer);
+      const officialSet = parseOptionSet(q.officialAnswer);
+
+      if (!isNatOrText) {
+        q.options.forEach((opt, idx) => {
+          const key = extractOptionKey(opt, idx);
+          const isSel = isMsq ? selectedSet.has(key) : state.selectedAnswer.trim().toUpperCase() === key;
+          const isOfficial = officialSet.has(key);
           let cls = "option-btn";
           if (state.submitted && isOfficial) cls += " correct";
           else if (state.submitted && isSel && !isOfficial) cls += " wrong";
           else if (isSel) cls += " selected";
+
           card.appendChild(el("button", {
+            type: "button",
             class: cls,
+            "aria-pressed": isSel ? "true" : "false",
             onClick: () => {
-              if (!state.submitted) { state.selectedAnswer = key; render(); }
+              if (state.submitted) return;
+              if (isMsq) {
+                const next = new Set(selectedSet);
+                if (next.has(key)) next.delete(key);
+                else next.add(key);
+                state.selectedAnswer = [...next].sort().join(", ");
+              } else {
+                state.selectedAnswer = key;
+              }
+              render();
             }
-          }, opt));
+          },
+            isMsq ? el("span", { class: "opt-check", "aria-hidden": "true" }, isSel ? "✓" : "") : null,
+            el("span", {}, opt)
+          ));
         });
       } else {
         card.appendChild(el("input", {
-          placeholder: "Enter numerical/text answer",
+          placeholder: qType === "TEXT" ? "Enter your answer" : "Enter Numerical Answer (NAT)",
           value: state.selectedAnswer,
+          disabled: state.submitted,
           onInput: (e) => { state.selectedAnswer = e.target.value; }
         }));
       }
 
       if (!state.submitted) {
+        const selectedDisplay = [...selectedSet].sort().join(", ");
         card.appendChild(el("button", {
           class: "primary",
           onClick: () => {
             if (!state.selectedAnswer.trim()) return;
             state.submitted = true;
-            const correct = state.selectedAnswer.trim().toUpperCase() === (q.officialAnswer || "").trim().toUpperCase();
+            const correct = isStudentAnswerCorrect(q, state.selectedAnswer);
             recordAttempt(q, state.selectedAnswer.trim(), correct);
             render();
           }
-        }, "Check Official Answer"));
+        }, isMsq && selectedDisplay ? `Check Official Answer (${selectedDisplay})` : "Check Official Answer"));
       } else {
-        const correct = state.selectedAnswer.trim().toUpperCase() === (q.officialAnswer || "").trim().toUpperCase();
+        const correct = isStudentAnswerCorrect(q, state.selectedAnswer);
         card.appendChild(el("div", {
           class: `solution-box ${correct ? "correct" : "wrong"}`
         },

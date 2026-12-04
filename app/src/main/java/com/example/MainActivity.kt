@@ -422,8 +422,8 @@ private fun AuthenticatedPyqShell(
                                 imports = (adminImportsState as? UiState.Success)?.data.orEmpty(),
                                 reports = (adminReportsState as? UiState.Success)?.data.orEmpty(),
                                 onSeedCatalog = viewModel::adminSeedCatalog,
-                                onImportPdfPaper = { uri, fileName, exam, subBranch, year, shift, maxPages ->
-                                    viewModel.adminImportPdfPaper(context, uri, fileName, exam, subBranch, year, shift, maxPages)
+                                onImportPdfPaper = { uri, fileName, exam, subBranch, year, shift, maxPages, questionTypeOverride ->
+                                    viewModel.adminImportPdfPaper(context, uri, fileName, exam, subBranch, year, shift, maxPages, questionTypeOverride)
                                 },
                                 onStageQuestion = viewModel::adminStageQuestionForReview,
                                 onBulkImportJson = viewModel::adminBulkImportJson,
@@ -434,6 +434,7 @@ private fun AuthenticatedPyqShell(
                                 onUpdateExamSubjectChapters = viewModel::adminUpdateExamSubjectChapters,
                                 onDeleteExam = viewModel::adminDeleteExam,
                                 onSetVerificationStatus = viewModel::adminSetVerificationStatus,
+                                onUpdateQuestionType = viewModel::adminUpdateQuestionType,
                                 onApproveAllPending = viewModel::adminApproveAllPending,
                                 onDeleteQuestionsBulk = viewModel::adminDeleteQuestionsBulk,
                                 onResolveReport = viewModel::adminResolveReport,

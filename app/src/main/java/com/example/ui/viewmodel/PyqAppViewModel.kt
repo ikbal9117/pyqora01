@@ -744,10 +744,10 @@ class PyqAppViewModel(
         }
     }
 
-    fun selectPracticeAnswer(questionId: String, answer: String) {
+    fun selectPracticeAnswer(questionId: String, answer: String, submitForFeedback: Boolean = true) {
         val state = _practiceSession.value ?: return
         if (state.finished) return
-        val nextSubmitted = if (state.config.immediateFeedback) {
+        val nextSubmitted = if (state.config.immediateFeedback && submitForFeedback) {
             state.submittedQuestionIds + questionId
         } else state.submittedQuestionIds
         _practiceSession.value = state.copy(
@@ -824,12 +824,25 @@ class PyqAppViewModel(
         }
     }
 
-    fun adminBulkImportJson(exam: Exam, subBranch: String?, jsonPayload: String, sourceName: String) {
+    fun adminBulkImportJson(
+        exam: Exam,
+        subBranch: String?,
+        jsonPayload: String,
+        sourceName: String,
+        questionTypeOverride: String? = null
+    ) {
         if (!_isAdmin.value) return
         viewModelScope.launch {
             _adminBusy.value = true
             val existing = (adminAllQuestionsState.value as? UiState.Success)?.data.orEmpty()
-            repository.bulkImportQuestionsJson(exam, subBranch, jsonPayload, sourceName, existing)
+            repository.bulkImportQuestionsJson(
+                exam = exam,
+                subBranch = subBranch,
+                jsonPayload = jsonPayload,
+                sourceName = sourceName,
+                existingQuestions = existing,
+                questionTypeOverride = questionTypeOverride
+            )
                 .onSuccess { _feedbackMessage.value = it }
                 .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Invalid JSON import format." }
             _adminBusy.value = false
@@ -843,13 +856,24 @@ class PyqAppViewModel(
         subject: String,
         topic: String,
         rawText: String,
-        sourceName: String
+        sourceName: String,
+        questionTypeOverride: String? = null
     ) {
         if (!_isAdmin.value) return
         viewModelScope.launch {
             _adminBusy.value = true
             val existing = (adminAllQuestionsState.value as? UiState.Success)?.data.orEmpty()
-            repository.bulkImportNormalTextQuestions(exam, subBranch, year, subject, topic, rawText, sourceName, existing)
+            repository.bulkImportNormalTextQuestions(
+                exam = exam,
+                subBranch = subBranch,
+                defaultYear = year,
+                defaultSubject = subject,
+                defaultTopic = topic,
+                rawText = rawText,
+                sourceName = sourceName,
+                existingQuestions = existing,
+                questionTypeOverride = questionTypeOverride
+            )
                 .onSuccess { _feedbackMessage.value = it }
                 .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not parse normal text questions." }
             _adminBusy.value = false
@@ -949,7 +973,8 @@ class PyqAppViewModel(
         subBranch: String?,
         year: Int,
         shift: String,
-        maxPagesToScan: Int
+        maxPagesToScan: Int,
+        questionTypeOverride: String? = null
     ) {
         if (!_isAdmin.value || _adminBusy.value) return
         viewModelScope.launch {
@@ -1000,6 +1025,8 @@ class PyqAppViewModel(
                     }
 
                     try {
+                        val cleanTypeOverride = questionTypeOverride?.trim()?.uppercase()
+                            ?.takeIf { it in listOf("MCQ", "MSQ", "NUMERICAL", "TEXT") }
                         val batchQs = aiEngine.extractQuestionsFromPdfPages(
                             exam = exam,
                             defaultYear = year,
@@ -1007,7 +1034,10 @@ class PyqAppViewModel(
                             sourceName = fileName,
                             pageBitmaps = bitmaps,
                             pageRangeLabel = rangeLabel
-                        ).map { q -> if (!subBranch.isNullOrBlank()) q.copy(subBranch = subBranch) else q }
+                        ).map { q ->
+                            val withBranch = if (!subBranch.isNullOrBlank()) q.copy(subBranch = subBranch) else q
+                            if (cleanTypeOverride != null) withBranch.copy(questionType = cleanTypeOverride) else withBranch
+                        }
                         extractedAll.addAll(batchQs)
                     } finally {
                         bitmaps.forEach { if (!it.isRecycled) it.recycle() }
@@ -1070,6 +1100,16 @@ class PyqAppViewModel(
         }
     }
 
+    fun adminUpdateQuestionType(questionId: String, newType: String) {
+        if (!_isAdmin.value) return
+        val label = if (newType == "NUMERICAL") "NAT" else newType
+        viewModelScope.launch {
+            repository.updateQuestionType(questionId, newType)
+                .onSuccess { _feedbackMessage.value = "Question type updated to $label." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not update question type." }
+        }
+    }
+
     fun adminResolveReport(reportId: String) {
         if (!_isAdmin.value) return
         viewModelScope.launch {
@@ -1085,15 +1125,27 @@ class PyqAppViewModel(
         val expected = question.officialAnswer.trim().uppercase()
         val actual = userAnswer.trim().uppercase()
         if (actual.isBlank()) return false
-        return when (question.questionType) {
+        return when (question.questionType.trim().uppercase()) {
             "MSQ" -> {
-                val expSet = expected.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                val actSet = actual.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                expSet == actSet
+                val sep = Regex("[,;/\\s]+")
+                val expSet = expected.split(sep).map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                val actSet = actual.split(sep).map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                expSet.isNotEmpty() && expSet == actSet
             }
-            "NUMERICAL" -> {
-                val expNum = expected.toDoubleOrNull()
+            "NUMERICAL", "NAT" -> {
                 val actNum = actual.toDoubleOrNull()
+                val rangeMatch = Regex("^(-?\\d+(?:\\.\\d+)?)\\s*(?:TO|-)\\s*(-?\\d+(?:\\.\\d+)?)$")
+                    .matchEntire(expected)
+                if (rangeMatch != null && actNum != null) {
+                    val low = rangeMatch.groupValues[1].toDoubleOrNull()
+                    val high = rangeMatch.groupValues[2].toDoubleOrNull()
+                    if (low != null && high != null) {
+                        val minV = minOf(low, high)
+                        val maxV = maxOf(low, high)
+                        return actNum in minV..maxV
+                    }
+                }
+                val expNum = expected.toDoubleOrNull()
                 if (expNum != null && actNum != null) kotlin.math.abs(expNum - actNum) <= 0.05
                 else expected == actual
             }
