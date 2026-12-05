@@ -13,23 +13,80 @@ import com.example.data.model.VisionExtractionResult
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
+import com.google.firebase.appcheck.appCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 private const val TAG = "FirebaseAiEngine"
-private const val DEFAULT_MODEL = "gemini-3.8-flash"
-private const val AI_TIMEOUT_MS = 60_000L
+private const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+private const val APP_CHECK_TIMEOUT_MS = 10_000L
+private const val AI_TIMEOUT_MS = 30_000L
 
 class FirebaseAiEngineProvider : AiEngineProvider {
 
     override val providerName: String = "Firebase AI Logic ($DEFAULT_MODEL)"
+
+    private suspend fun ensureAppCheckReadyFast() {
+        try {
+            withTimeout(APP_CHECK_TIMEOUT_MS) {
+                suspendCancellableCoroutine<Unit> { cont ->
+                    Firebase.appCheck.getAppCheckToken(false)
+                        .addOnSuccessListener { token ->
+                            if (cont.isActive) {
+                                if (token.token.isBlank()) {
+                                    cont.resumeWithException(
+                                        IllegalStateException("App Check returned an empty attestation token.")
+                                    )
+                                } else {
+                                    cont.resume(Unit)
+                                }
+                            }
+                        }
+                        .addOnFailureListener { err ->
+                            if (cont.isActive) {
+                                cont.resumeWithException(err)
+                            }
+                        }
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "App Check token timed out", e)
+            throw IllegalStateException(
+                "App Check token request timed out after ${APP_CHECK_TIMEOUT_MS / 1000}s. Verify internet connection and App Check setup.",
+                e
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "App Check token failed immediately", e)
+            throw IllegalStateException("App Check error: ${formatExactError(e)}", e)
+        }
+    }
+
+    private fun formatExactError(e: Throwable): String {
+        val primary = e.message?.trim().orEmpty()
+        val causeMsg = e.cause?.message?.trim().orEmpty()
+        val typeName = e::class.java.simpleName.ifBlank { "Error" }
+        return when {
+            primary.isNotBlank() && causeMsg.isNotBlank() && !primary.contains(causeMsg) ->
+                "$primary ($causeMsg)"
+            primary.isNotBlank() -> primary
+            causeMsg.isNotBlank() -> "$typeName: $causeMsg"
+            else -> "$typeName: Unexpected AI request failure."
+        }
+    }
 
     private val visionSchema = Schema.obj(
         properties = mapOf(
@@ -115,6 +172,10 @@ class FirebaseAiEngineProvider : AiEngineProvider {
                 responseMimeType = "application/json"
                 responseSchema = visionSchema
                 temperature = 0.1f
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
             }
         )
     }
@@ -126,6 +187,10 @@ class FirebaseAiEngineProvider : AiEngineProvider {
                 responseMimeType = "application/json"
                 responseSchema = explanationSchema
                 temperature = 0.2f
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
             }
         )
     }
@@ -159,6 +224,10 @@ class FirebaseAiEngineProvider : AiEngineProvider {
                 responseMimeType = "application/json"
                 responseSchema = practiceGenerationSchema
                 temperature = 0.5f
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
             }
         )
     }
@@ -170,6 +239,10 @@ class FirebaseAiEngineProvider : AiEngineProvider {
                 responseMimeType = "application/json"
                 responseSchema = pdfExtractionSchema
                 temperature = 0.1f
+                maxOutputTokens = 8192
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
             }
         )
     }
@@ -177,6 +250,11 @@ class FirebaseAiEngineProvider : AiEngineProvider {
     private val chatModel by lazy {
         Firebase.ai.generativeModel(
             modelName = DEFAULT_MODEL,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
+            },
             systemInstruction = content {
                 text(
                     """
@@ -195,6 +273,7 @@ class FirebaseAiEngineProvider : AiEngineProvider {
     }
 
     override suspend fun extractQuestionFromImage(bitmap: Bitmap): VisionExtractionResult {
+        ensureAppCheckReadyFast()
         val safeBitmap = scaleBitmapSafely(bitmap, maxDim = 1280)
         return try {
             val response = withTimeout(AI_TIMEOUT_MS) {
@@ -224,12 +303,12 @@ class FirebaseAiEngineProvider : AiEngineProvider {
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Vision extraction timed out", e)
-            throw IllegalStateException("Image analysis timed out after 60 seconds. Please retry with a clearer photo.")
+            throw IllegalStateException("Image analysis timed out after ${AI_TIMEOUT_MS / 1000}s. Please retry with a clearer photo.", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Vision extraction failed", e)
-            throw IllegalStateException(e.localizedMessage ?: "AI vision service is temporarily unavailable. Please try again.")
+            throw IllegalStateException(formatExactError(e), e)
         }
     }
 
@@ -242,6 +321,7 @@ class FirebaseAiEngineProvider : AiEngineProvider {
         pageRangeLabel: String
     ): List<Question> {
         if (pageBitmaps.isEmpty()) return emptyList()
+        ensureAppCheckReadyFast()
         val safeBitmaps = pageBitmaps.map { scaleBitmapSafely(it, maxDim = 1280) }
         val allowedSubjects = exam.subjects.joinToString(", ").ifBlank { "General" }
 
@@ -313,7 +393,7 @@ class FirebaseAiEngineProvider : AiEngineProvider {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "PDF extraction failed on $pageRangeLabel", e)
-            throw IllegalStateException(e.localizedMessage ?: "PDF extraction failed on $pageRangeLabel.")
+            throw IllegalStateException(formatExactError(e), e)
         }
     }
 
@@ -362,6 +442,7 @@ class FirebaseAiEngineProvider : AiEngineProvider {
         """.trimIndent()
 
         return try {
+            ensureAppCheckReadyFast()
             val response = withTimeout(AI_TIMEOUT_MS) {
                 explanationModel.generateContent(prompt)
             }
@@ -400,12 +481,12 @@ class FirebaseAiEngineProvider : AiEngineProvider {
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Explanation timed out", e)
-            throw IllegalStateException("AI explanation timed out after 60 seconds. Please try again.")
+            throw IllegalStateException("AI explanation timed out after ${AI_TIMEOUT_MS / 1000}s. Please try again.", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Explanation failed", e)
-            throw IllegalStateException(e.localizedMessage ?: "AI service is temporarily unavailable. Please try again.")
+            throw IllegalStateException(formatExactError(e), e)
         }
     }
 
@@ -458,6 +539,7 @@ class FirebaseAiEngineProvider : AiEngineProvider {
 
         val accumulated = StringBuilder()
         try {
+            ensureAppCheckReadyFast()
             withTimeout(AI_TIMEOUT_MS) {
                 chat.sendMessageStream(outgoing).collect { chunk ->
                     val piece = chunk.text.orEmpty()
@@ -472,12 +554,12 @@ class FirebaseAiEngineProvider : AiEngineProvider {
             }
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Chat stream timed out", e)
-            throw IllegalStateException("AI chat timed out after 60 seconds. Please try again.")
+            throw IllegalStateException("AI chat timed out after ${AI_TIMEOUT_MS / 1000}s. Please try again.", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Chat stream failed", e)
-            throw IllegalStateException(e.localizedMessage ?: "AI service is temporarily unavailable. Please try again.")
+            throw IllegalStateException(formatExactError(e), e)
         }
     }
 
@@ -496,6 +578,7 @@ class FirebaseAiEngineProvider : AiEngineProvider {
         """.trimIndent()
 
         return try {
+            ensureAppCheckReadyFast()
             val response = withTimeout(AI_TIMEOUT_MS) {
                 practiceModel.generateContent(prompt)
             }
@@ -529,12 +612,12 @@ class FirebaseAiEngineProvider : AiEngineProvider {
                 )
             }.filter { it.questionText.isNotBlank() && it.options.size >= 2 }
         } catch (e: TimeoutCancellationException) {
-            throw IllegalStateException("AI practice generation timed out. Please try again.")
+            throw IllegalStateException("AI practice generation timed out after ${AI_TIMEOUT_MS / 1000}s. Please try again.", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI practice generation failed", e)
-            throw IllegalStateException(e.localizedMessage ?: "Unable to generate AI practice questions right now.")
+            throw IllegalStateException(formatExactError(e), e)
         }
     }
 

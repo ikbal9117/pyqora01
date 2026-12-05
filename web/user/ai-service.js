@@ -2,7 +2,7 @@
 // Uses the exact same Firebase project (pyqora-8842c) AI Logic backend as Android — no hardcoded Gemini API key needed.
 
 const FIREBASE_AI_CDN = "https://www.gstatic.com/firebasejs/11.9.1/firebase-ai.js";
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 export const FREE_DAILY_AI_LIMIT = 15;
 export const PREMIUM_DAILY_AI_LIMIT = 200;

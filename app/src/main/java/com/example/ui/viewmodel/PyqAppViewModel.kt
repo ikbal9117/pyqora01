@@ -345,7 +345,7 @@ class PyqAppViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI explanation error", e)
-                _explanationError.value = e.localizedMessage ?: "AI service is temporarily unavailable. Please try again."
+                _explanationError.value = formatExactExceptionMessage(e)
             } finally {
                 _explanationLoading.value = false
             }
@@ -430,9 +430,7 @@ class PyqAppViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Question identification pipeline failed", e)
-                _identificationState.value = UiState.Error(
-                    e.localizedMessage ?: "AI service is temporarily unavailable. Please try again."
-                )
+                _identificationState.value = UiState.Error(formatExactExceptionMessage(e))
             } finally {
                 _pipelineStepLabel.value = ""
             }
@@ -480,6 +478,18 @@ class PyqAppViewModel(
         _chatError.value = null
     }
 
+    private fun formatExactExceptionMessage(e: Throwable): String {
+        val msg = e.message?.trim().orEmpty()
+        val causeMsg = e.cause?.message?.trim().orEmpty()
+        val type = e::class.java.simpleName.ifBlank { "Exception" }
+        return when {
+            msg.isNotBlank() && causeMsg.isNotBlank() && !msg.contains(causeMsg) -> "$msg ($causeMsg)"
+            msg.isNotBlank() -> msg
+            causeMsg.isNotBlank() -> "$type: $causeMsg"
+            else -> "$type: Unknown error"
+        }
+    }
+
     fun sendChatMessage(prompt: String, attachedImage: Bitmap? = null) {
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isBlank() && attachedImage == null) return
@@ -491,37 +501,39 @@ class PyqAppViewModel(
 
         viewModelScope.launch {
             _chatError.value = null
-            var sessionId = _activeChatSessionId.value
-            if (sessionId.isNullOrBlank()) {
-                sessionId = repository.createChatSession(
-                    title = cleanPrompt.ifBlank { "Image Question Chat" }.take(60)
-                ).getOrElse {
-                    _chatError.value = "Failed to start session: ${it.localizedMessage}"
-                    return@launch
-                }
-                _activeChatSessionId.value = sessionId
-            }
-
-            val messageText = cleanPrompt.ifBlank { "Please analyze and solve the attached question image." }
-            val currentHistory = activeChatMessages.value
-
-            repository.appendChatMessage(
-                sessionId = sessionId,
-                role = "user",
-                content = messageText,
-                hasImage = attachedImage != null
-            )
-
-            val activeSession = (chatSessionsState.value as? UiState.Success)?.data
-                ?.firstOrNull { it.id == sessionId }
-            val catalog = (questionsState.value as? UiState.Success)?.data.orEmpty()
-            val linkedQuestion = activeSession?.questionId?.let { qId ->
-                catalog.firstOrNull { it.id == qId }
-            }
-
             _streamingAssistantText.value = ""
-            var finalReply = ""
             try {
+                var sessionId = _activeChatSessionId.value
+                if (sessionId.isNullOrBlank()) {
+                    sessionId = repository.createChatSession(
+                        title = cleanPrompt.ifBlank { "Image Question Chat" }.take(60)
+                    ).getOrElse {
+                        _chatError.value = "Failed to start session: ${formatExactExceptionMessage(it)}"
+                        return@launch
+                    }
+                    _activeChatSessionId.value = sessionId
+                }
+
+                val messageText = cleanPrompt.ifBlank { "Please analyze and solve the attached question image." }
+                val currentHistory = activeChatMessages.value
+
+                repository.appendChatMessage(
+                    sessionId = sessionId,
+                    role = "user",
+                    content = messageText,
+                    hasImage = attachedImage != null
+                ).onFailure {
+                    Log.w(TAG, "Failed to persist user chat message", it)
+                }
+
+                val activeSession = (chatSessionsState.value as? UiState.Success)?.data
+                    ?.firstOrNull { it.id == sessionId }
+                val catalog = (questionsState.value as? UiState.Success)?.data.orEmpty()
+                val linkedQuestion = activeSession?.questionId?.let { qId ->
+                    catalog.firstOrNull { it.id == qId }
+                }
+
+                var finalReply = ""
                 aiEngine.streamQuestionChat(
                     questionContext = linkedQuestion,
                     fallbackSnapshot = activeSession?.questionSnapshot,
@@ -545,7 +557,7 @@ class PyqAppViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Chat streaming failed", e)
-                _chatError.value = e.localizedMessage ?: "AI service is temporarily unavailable. Please try again."
+                _chatError.value = formatExactExceptionMessage(e)
             } finally {
                 _streamingAssistantText.value = null
             }
