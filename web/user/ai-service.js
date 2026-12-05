@@ -2,7 +2,7 @@
 // Uses the exact same Firebase project (pyqora-8842c) AI Logic backend as Android — no hardcoded Gemini API key needed.
 
 const FIREBASE_AI_CDN = "https://www.gstatic.com/firebasejs/11.9.1/firebase-ai.js";
-const CANDIDATE_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+const DEFAULT_MODEL = "gemini-2.5-flash";
 
 export const FREE_DAILY_AI_LIMIT = 15;
 export const PREMIUM_DAILY_AI_LIMIT = 200;
@@ -38,22 +38,11 @@ function parseJsonSafe(raw) {
 
 async function generateWithFallback(firebaseApp, modelConfig, parts) {
   const { mod, ai } = await getAiRuntime(firebaseApp);
-  let lastErr = null;
-  for (const modelName of CANDIDATE_MODELS) {
-    try {
-      const model = mod.getGenerativeModel(ai, { model: modelName, ...modelConfig });
-      const result = await model.generateContent(parts);
-      const text = result?.response?.text?.() || "";
-      if (text.trim()) return text;
-    } catch (e) {
-      lastErr = e;
-      const msg = String(e?.message || "").toLowerCase();
-      if (!msg.includes("not found") && !msg.includes("404") && !msg.includes("model")) {
-        throw e;
-      }
-    }
-  }
-  throw lastErr || new Error("AI service is temporarily unavailable. Please try again.");
+  const model = mod.getGenerativeModel(ai, { model: DEFAULT_MODEL, ...modelConfig });
+  const result = await model.generateContent(parts);
+  const text = result?.response?.text?.() || "";
+  if (text.trim()) return text;
+  throw new Error("AI service returned an empty response. Please try again.");
 }
 
 export function canConsumeAiQuota(profile, isAdmin) {
@@ -244,33 +233,22 @@ Rules:
   if (imagePart) outgoingParts.push(imagePart);
   outgoingParts.push({ text: userPrompt || "Please analyze and solve the attached question image." });
 
-  let lastErr = null;
-  for (const modelName of CANDIDATE_MODELS) {
-    try {
-      const model = mod.getGenerativeModel(ai, {
-        model: modelName,
-        systemInstruction
-      });
-      const chat = model.startChat({ history: chatHistory });
-      const streamResp = await chat.sendMessageStream(outgoingParts);
-      let fullText = "";
-      for await (const chunk of streamResp.stream) {
-        const piece = chunk?.text?.() || "";
-        if (piece) {
-          fullText += piece;
-          onChunk(fullText);
-        }
-      }
-      if (fullText.trim()) return fullText;
-    } catch (e) {
-      lastErr = e;
-      const msg = String(e?.message || "").toLowerCase();
-      if (!msg.includes("not found") && !msg.includes("404") && !msg.includes("model")) {
-        throw e;
-      }
+  const model = mod.getGenerativeModel(ai, {
+    model: DEFAULT_MODEL,
+    systemInstruction
+  });
+  const chat = model.startChat({ history: chatHistory });
+  const streamResp = await chat.sendMessageStream(outgoingParts);
+  let fullText = "";
+  for await (const chunk of streamResp.stream) {
+    const piece = chunk?.text?.() || "";
+    if (piece) {
+      fullText += piece;
+      onChunk(fullText);
     }
   }
-  throw lastErr || new Error("AI chat service is temporarily unavailable. Please try again.");
+  if (fullText.trim()) return fullText;
+  throw new Error("AI chat returned an empty response. Please try again.");
 }
 
 export async function generatePracticeDrillAI(firebaseApp, {

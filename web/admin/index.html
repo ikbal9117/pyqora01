@@ -326,7 +326,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-app.js";
     import {
       getAuth,
       GoogleAuthProvider,
@@ -338,7 +338,7 @@
       signInWithPhoneNumber,
       signOut,
       onAuthStateChanged
-    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-auth.js";
     import {
       getFirestore,
       collection,
@@ -351,12 +351,13 @@
       deleteDoc,
       writeBatch,
       serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-firestore.js";
     import {
       loadFirebaseConfig,
       saveFirebaseConfig,
       isFirebaseConfigured,
-      extractConfigFromSnippet
+      extractConfigFromSnippet,
+      initWebAppCheck
     } from "../firebase-config.js";
     import {
       ADMIN_CATEGORY_OPTIONS,
@@ -743,6 +744,7 @@
         return;
       }
       const app = initializeApp(state.cfg, "pyqora-admin-" + Date.now());
+      initWebAppCheck(app, state.cfg);
       auth = getAuth(app);
       db = getFirestore(app, state.cfg.databaseId);
 

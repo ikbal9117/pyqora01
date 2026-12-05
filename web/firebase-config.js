@@ -1,5 +1,12 @@
-// Shared Firebase Web SDK configuration for PYQora User Web & Admin Web Portals.
+// Shared Firebase Web SDK configuration & App Check initialization for PYQora User Web & Admin Web Portals.
 // Connects to the exact same Firebase project and named Firestore database as the PYQora Android app.
+import {
+  initializeAppCheck,
+  ReCaptchaV3Provider
+} from "https://www.gstatic.com/firebasejs/11.9.1/firebase-app-check.js";
+
+// Paste your Google reCAPTCHA v3 Site Key below (from Firebase Console → App Check → Apps → Web):
+export const RECAPTCHA_V3_SITE_KEY = "YOUR_RECAPTCHA_V3_SITE_KEY";
 
 export const PYQORA_FIREBASE_DEFAULTS = {
   apiKey: "AIzaSyCFaSymXn9Rmb8sleGAIm3Z-0wSSY1Do1U",
@@ -11,6 +18,51 @@ export const PYQORA_FIREBASE_DEFAULTS = {
   measurementId: "G-JV3539M5KT",
   databaseId: "ai-studio-android-pyqcopil-252de0ab-fcc6-4576-910d-2c5063ed3790"
 };
+
+export function isLocalOrPreviewHost() {
+  if (typeof window === "undefined" || !window.location) return false;
+  const host = (window.location.hostname || "").toLowerCase();
+  const protocol = (window.location.protocol || "").toLowerCase();
+  return (
+    protocol === "file:" ||
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".run.app") ||
+    (host.endsWith(".web.app") && host.includes("--"))
+  );
+}
+
+/**
+ * Initializes Firebase App Check immediately after initializeApp().
+ * Enables debug tokens automatically on localhost and preview environments.
+ */
+export function initWebAppCheck(firebaseApp, cfg = null) {
+  if (!firebaseApp) return null;
+  try {
+    if (isLocalOrPreviewHost()) {
+      self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
+    const siteKey = String(cfg?.recaptchaSiteKey || RECAPTCHA_V3_SITE_KEY || "").trim();
+    if (!siteKey) {
+      console.warn("[PYQora App Check] Missing reCAPTCHA v3 site key.");
+      return null;
+    }
+    if (siteKey === "YOUR_RECAPTCHA_V3_SITE_KEY" && !isLocalOrPreviewHost()) {
+      console.warn(
+        "[PYQora App Check] Placeholder site key detected. Replace YOUR_RECAPTCHA_V3_SITE_KEY in web/firebase-config.js with your real reCAPTCHA v3 site key."
+      );
+    }
+    return initializeAppCheck(firebaseApp, {
+      provider: new ReCaptchaV3Provider(siteKey),
+      isTokenAutoRefreshEnabled: true
+    });
+  } catch (err) {
+    console.warn("[PYQora App Check] Initialization warning:", err?.message || err);
+    return null;
+  }
+}
 
 const STORAGE_KEY = "pyqora_web_firebase_cfg_v1";
 

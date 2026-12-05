@@ -35,7 +35,8 @@ import {
   loadFirebaseConfig,
   saveFirebaseConfig,
   isFirebaseConfigured,
-  extractConfigFromSnippet
+  extractConfigFromSnippet,
+  initWebAppCheck
 } from "../firebase-config.js";
 import {
   resolvedSubBranches,
@@ -400,6 +401,7 @@ function initFirebase() {
   }
   try {
     const app = initializeApp(state.cfg, "pyqora-web-" + Date.now());
+    initWebAppCheck(app, state.cfg);
     state.firebaseApp = app;
     auth = getAuth(app);
     db = getFirestore(app, state.cfg.databaseId);
