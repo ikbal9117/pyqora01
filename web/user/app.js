@@ -1276,16 +1276,19 @@ function renderAuthShell() {
     el("div", { class: "auth-hero-pane" },
       el("div", { class: "row" },
         el("div", { class: "brand-logo-wrap" }, el("img", { src: "../logo.png", alt: "PYQora" })),
-        el("span", { class: "brand-title", style: "color:#fff; font-size:22px;" }, "PYQora")
+        el("span", { class: "brand-title", style: "color:#fff; font-size:21px;" }, "PYQora")
       ),
-      el("div", { class: "col", style: "max-width:460px; gap:18px;" },
-        el("span", { class: "pill", style: "width:fit-content; background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.22);" }, "Android + Web Cloud Sync"),
-        el("h1", { style: "color:#fff; font-size:36px; line-height:1.18;" }, "Master Previous Year Questions with Precision & AI."),
-        el("p", { style: "color:rgba(255,255,255,0.82); font-size:15px; line-height:1.65;" },
+      el("div", { class: "col", style: "max-width:480px; gap:18px;" },
+        el("span", { class: "pill", style: "width:fit-content; background:rgba(21,94,239,0.22); color:#dbeafe; border-color:rgba(140,168,255,0.32);" }, "Android + Web Cloud Sync"),
+        el("h1", { style: "color:#fff; font-size:40px; line-height:1.18;" }, "Master Previous Year Questions with Precision & AI."),
+        el("p", { style: "color:#94a3b8; font-size:15px; line-height:1.65;" },
           "Solve verified JEE, GATE, NEET, UPSC, SSC, and Entrance PYQs with instant KaTeX equations, MSQ & NAT evaluation, topic trend analytics, and grounded AI explanations."
         )
       ),
-      el("div", { style: "font-size:12.5px; color:rgba(255,255,255,0.68);" }, "PYQora Study Archive • Synced across devices")
+      el("div", { class: "between", style: "font-size:12px; color:#94a3b8; padding-top:16px; border-top:1px solid #1e293b;" },
+        el("span", {}, "PYQora Study Archive • Synced across devices"),
+        el("span", { class: "mono" }, "Cloud Sync Active")
+      )
     ),
     el("div", { class: "auth-form-pane" }, formCard)
   );
@@ -1408,25 +1411,29 @@ function renderLeftSidebar(exam, branch, scopedQs) {
       )
     ) : null,
 
-    // Bottom Plan / Daily AI Quota Card
+    // Bottom Plan / Daily AI Quota Card + Footer Links
     el("div", { class: "sidebar-quota-card" },
-      el("div", { class: "sidebar-quota-title" },
-        icon("crown", "ico-sm"),
-        state.isAdmin ? "Admin Entitlement" : (state.profile?.planTier === "premium" ? "PYQora Premium" : "AI Study Quota")
+      el("div", { class: "sidebar-quota-head" },
+        el("div", { class: "sidebar-quota-title" },
+          icon("crown", "ico-sm"),
+          state.isAdmin ? "Admin Plan" : (state.profile?.planTier === "premium" ? "PYQora Pro" : "Daily AI Quota")
+        ),
+        !quota.unlimited ? el("span", { class: "mono tabular", style: "font-size:11.5px; color:var(--text-secondary);" }, `${quota.used}/${quota.limit}`) : el("span", { class: "pill pill-emerald", style: "font-size:10.5px; padding:1px 6px;" }, "∞")
       ),
-      el("div", { class: "sidebar-quota-desc" },
-        quota.unlimited
-          ? "Unlimited grounded AI explanations, Vision OCR & drills."
-          : `${quota.used} / ${quota.limit} daily AI queries used across Android & Web.`
-      ),
-      !quota.unlimited ? el("div", { class: "progress-track", style: "height:5px; background:rgba(146,64,14,0.16);" },
-        el("div", { class: "progress-fill amber", style: `width:${Math.min(100, Math.round((quota.used * 100) / Math.max(1, quota.limit)))}%` })
-      ) : null,
+      !quota.unlimited ? el("div", { class: "progress-track", style: "height:6px;" },
+        el("div", { class: "progress-fill blue", style: `width:${Math.min(100, Math.round((quota.used * 100) / Math.max(1, quota.limit)))}%` })
+      ) : el("div", { class: "sidebar-quota-desc" }, "Unlimited grounded AI explanations, Vision OCR & drills."),
       el("button", {
-        class: "btn-primary btn-sm",
+        class: "btn-navy btn-sm",
         style: "width:100%;",
         onClick: () => { state.modal = "plan"; state.mobileLeftOpen = false; render(); }
-      }, state.profile?.planTier === "premium" ? "View Plan Details" : "View Plan & Quotas")
+      }, state.profile?.planTier === "premium" ? "View Plan Details" : "Upgrade to Premium")
+    ),
+    el("div", { class: "sidebar-footer-links" },
+      el("button", {
+        class: "nav-item",
+        onClick: () => { state.modal = "profile"; state.mobileLeftOpen = false; render(); }
+      }, icon("user", "ico-sm"), el("span", {}, "Profile & Sync"))
     )
   );
 
@@ -1542,30 +1549,51 @@ function renderHomeWorkspace(exam, branch, scopedQs) {
 
   const wrap = el("div", { class: "col" });
 
-  // 1. Welcome Header Banner
+  const examAttempts = exam ? state.attempts.filter(a => a.examId === exam.id) : state.attempts;
+  const correctAttempts = examAttempts.filter(a => a.correct).length;
+  const accuracyPct = examAttempts.length ? Math.round((correctAttempts * 100) / examAttempts.length) : null;
+
+  // 1. Welcome Header Banner + Primary Quick Actions
   wrap.appendChild(el("section", { class: "welcome-banner" },
     el("div", { style: "min-width:200px; flex:1;" },
+      el("div", { class: "row", style: "margin-bottom:4px;" },
+        el("span", { class: "pill pill-navy" }, `${examShort} ${targetYear}`),
+        branch ? el("span", { class: "pill pill-blue" }, branch) : null
+      ),
       el("h1", { class: "welcome-title" }, `Welcome back, ${firstName}!`),
       el("p", { class: "welcome-sub" }, `Continue your ${examDisplay} preparation with verified PYQs, structured derivations, and PYQora AI.`)
     ),
-    el("div", { class: "welcome-stats-box" },
-      el("div", { class: "welcome-prog-wrap" },
-        el("div", { class: "welcome-prog-head" },
-          el("span", {}, "Your Progress"),
-          el("span", { class: "welcome-prog-pct tabular" }, `${overallPct}%`)
-        ),
-        el("div", { class: "progress-track" },
-          el("div", { class: "progress-fill", style: `width:${overallPct}%` })
-        ),
-        el("span", { class: "muted tabular", style: "font-size:11.5px;" }, `${solvedInScope} of ${scopedQs.length} solved`)
+    el("div", { class: "welcome-actions" },
+      el("button", {
+        class: "btn-primary",
+        onClick: () => { state.tab = "chat"; state.aiPageMode = "scan"; render(); }
+      }, icon("camera", "ico-sm"), "Scan Photo PYQ"),
+      el("button", {
+        onClick: () => { state.tab = "practice"; render(); }
+      }, icon("play", "ico-sm"), "Start Practice")
+    )
+  ));
+
+  // 1b. 3-Column Academic KPI Strip
+  wrap.appendChild(el("section", { class: "kpi-strip" },
+    el("div", { class: "kpi-card" },
+      el("span", { class: "kpi-label" }, "Verified PYQs Solved"),
+      el("div", { class: "kpi-val tabular" }, `${solvedInScope}`),
+      el("span", { class: "kpi-sub tabular" }, `of ${scopedQs.length} in ${examShort}`)
+    ),
+    el("div", { class: "kpi-card" },
+      el("span", { class: "kpi-label" }, "Overall Accuracy"),
+      el("div", { class: "kpi-val tabular" }, accuracyPct !== null ? `${accuracyPct}%` : "—"),
+      el("span", { class: "kpi-sub tabular" }, examAttempts.length ? `${correctAttempts}/${examAttempts.length} attempts correct` : "Attempt PYQs to track accuracy")
+    ),
+    el("div", { class: "kpi-card" },
+      el("div", { class: "between" },
+        el("span", { class: "kpi-label" }, "Archive Readiness"),
+        el("span", { class: "mono tabular", style: "font-size:12px; font-weight:600; color:var(--primary);" }, `${overallPct}%`)
       ),
-      el("div", { class: "welcome-divider" }),
-      el("div", { class: "target-exam-meta" },
-        el("div", { class: "target-exam-icon" }, icon("calendar")),
-        el("div", {},
-          el("div", { class: "muted", style: "font-size:11.5px; font-weight:600;" }, "Target Exam"),
-          el("div", { style: "font-weight:800; font-size:14px;" }, `${examShort} ${targetYear}`)
-        )
+      el("div", { class: "kpi-val tabular" }, `${overallPct}%`),
+      el("div", { class: "progress-track" },
+        el("div", { class: "progress-fill green", style: `width:${overallPct}%` })
       )
     )
   ));
@@ -1746,8 +1774,9 @@ function renderActiveQuestionCard(q, index, total) {
     // Top Meta Row
     el("div", { class: "q-meta-bar" },
       el("div", { class: "q-meta-tags" },
-        el("span", { class: "pill pill-blue" }, `${q.examShortName} ${q.year}`),
-        el("span", { class: "pill pill-indigo" }, q.subjectName),
+        el("span", { class: "pill pill-navy" }, q.examShortName || "PYQ"),
+        el("span", { class: "pill mono tabular" }, `${q.year || ""}${q.shift ? ` · ${q.shift}` : ""}`),
+        el("span", { class: "pill pill-blue" }, q.subjectName),
         el("span", { class: "pill" }, q.topicName),
         el("span", { class: "pill " + (isMsq ? "pill-amber" : "") }, qType === "NUMERICAL" ? "NAT" : qType)
       ),
@@ -2201,8 +2230,38 @@ function renderRightSidebar(exam) {
       )
     );
 
+  // Optional Question Palette Card when viewing filtered PYQs on Home
+  const workspaceList = state.tab === "home" ? getWorkspaceFilteredQuestions() : [];
+  const solvedIds = new Set(state.attempts.map(a => a.questionId));
+  const paletteWidget = workspaceList.length > 1
+    ? el("div", { class: "ai-widget-card" },
+      el("div", { class: "between" },
+        el("h3", { style: "font-size:14.5px;" }, "Question Palette"),
+        el("span", { class: "mono tabular muted", style: "font-size:11.5px;" }, `${state.activeQuestionIndex + 1} / ${workspaceList.length}`)
+      ),
+      el("div", { class: "q-palette" },
+        ...workspaceList.slice(0, 24).map((item, idx) => {
+          const isCurr = idx === state.activeQuestionIndex;
+          const isSolved = solvedIds.has(item.id);
+          return el("button", {
+            class: "q-dot-btn" + (isCurr ? " current" : (isSolved ? " answered" : "")),
+            title: `Q${idx + 1} • ${item.topicName || ""}`,
+            onClick: () => {
+              state.activeQuestionIndex = idx;
+              resetSolver();
+              state.mobileRightOpen = false;
+              render();
+            }
+          }, String(idx + 1));
+        })
+      ),
+      workspaceList.length > 24 ? el("span", { class: "muted", style: "font-size:11.5px;" }, `Showing 1–24 of ${workspaceList.length}. Use pager above for more.`) : null
+    )
+    : null;
+
   return el("aside", { class: "right-panel" + (state.mobileRightOpen ? " open" : ""), "aria-label": "Contextual AI Assistant" },
     askWidget,
+    paletteWidget,
     conceptsWidget,
     thirdWidget
   );

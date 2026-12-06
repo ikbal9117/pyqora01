@@ -219,7 +219,7 @@ export function renderExploreSection(ctx) {
   ));
 
   if (state.exploreSubTab === "subjects") {
-    const grid = el("div", { class: "grid-2" });
+    const grid = el("div", { class: "grid-3" });
     subjects.forEach(subj => {
       const subjQs = scopedQs.filter(q => subjectsMatch(q.subjectName, subj));
       const chCount = resolvedChapters(exam, subj, subjQs).length;
@@ -231,21 +231,21 @@ export function renderExploreSection(ctx) {
         onClick: () => { state.exploreOpenedSubject = subj; actions.render(); }
       },
         el("div", { class: "between" },
-          el("div", { class: "row" },
+          el("div", { class: "row", style: "min-width:0; flex:1;" },
             el("div", { class: "exam-badge-icon" }, icon(subjectIconName(subj))),
-            el("div", { class: "col-sm" },
-              el("div", { style: "font-weight:700; font-size:14.5px;" }, subj),
+            el("div", { class: "col-sm", style: "min-width:0;" },
+              el("div", { style: "font-weight:600; font-size:14.5px;" }, subj),
               el("div", { class: "muted" }, `${chCount} chapters • ${subjQs.length} PYQs`)
             )
           ),
-          el("span", { class: "pill pill-blue tabular" }, subjQs.length ? `${pct}%` : "0 PYQs")
+          el("span", { class: "pill pill-blue mono tabular" }, subjQs.length ? `${pct}%` : "0%")
         ),
         el("div", { class: "progress-track" },
-          el("div", { class: "progress-fill", style: `width:${pct}%` })
+          el("div", { class: "progress-fill blue", style: `width:${pct}%` })
         ),
         el("div", { class: "between" },
-          el("span", { class: "muted tabular" }, `${solved}/${subjQs.length} completed`),
-          el("span", { style: "font-size:12.5px; font-weight:700; color:var(--primary);" }, "Open Chapters →")
+          el("span", { class: "muted mono tabular", style: "font-size:12px;" }, `${solved}/${subjQs.length} solved`),
+          el("span", { style: "font-size:12.5px; font-weight:600; color:var(--primary);" }, "Open Chapters →")
         )
       ));
     });
@@ -485,18 +485,21 @@ export function renderExamCatalogBrowser(ctx, { title, subtitle, showSkip }) {
         el("div", { class: "exam-thumb" },
           el("img", { src: cat.thumb, alt: ex.name, loading: "lazy" }),
           el("div", { class: "exam-thumb-scrim" },
-            el("span", { class: "pill", style: "background:rgba(15,23,42,0.75); color:#fff; border:none; width:fit-content;" }, cat.shortLabel),
+            el("div", { class: "between" },
+              el("span", { class: "pill", style: "background:rgba(15,23,42,0.78); color:#fff; border:none; width:fit-content;" }, cat.shortLabel),
+              isSelected ? el("span", { class: "pill", style: "background:#155eef; color:#fff; border:none;" }, icon("checkCircle", "ico-sm"), "Active") : null
+            ),
             el("div", { class: "exam-thumb-title" }, ex.shortName || ex.name)
           )
         ),
         el("div", { class: "col-sm", style: "padding:12px 14px; flex:1;" },
-          el("div", { style: "font-weight:700; font-size:13.5px;" }, ex.name),
+          el("div", { style: "font-weight:600; font-size:13.5px;" }, ex.name),
           el("div", { class: "muted", style: "font-size:12px;" },
             branches.length ? `Branches: ${branches.slice(0, 5).join(", ")}` : subjs.slice(0, 3).join(" • ")
           ),
           el("div", { class: "between", style: "margin-top:auto; padding-top:6px;" },
-            el("span", { class: "pill pill-blue" }, pyqCount > 0 ? `${pyqCount} PYQs` : `${subjs.length} Subjects`),
-            el("span", { style: "font-size:12px; font-weight:700; color:var(--primary);" }, branches.length ? "Pick Branch →" : "Select →")
+            el("span", { class: "pill pill-blue mono tabular" }, pyqCount > 0 ? `${pyqCount} PYQs` : `${subjs.length} Subjects`),
+            el("span", { style: isSelected ? "font-size:12px; font-weight:600; color:#8ca8ff;" : "font-size:12px; font-weight:600; color:var(--primary);" }, branches.length ? "Pick Branch →" : (isSelected ? "Selected ✓" : "Select →"))
           )
         )
       ));
@@ -575,126 +578,186 @@ export function renderPracticeSection(ctx) {
   const examLabel = exam ? `${exam.shortName}${branch ? " • " + branch : ""}` : "All Exams";
   const countChoices = [5, 10, 20, 0];
 
+  // Real Practice Performance Summary from Firestore attempts
+  const scopedAttempts = exam ? state.attempts.filter(a => a.examId === exam.id) : state.attempts;
+  const pracCorrect = scopedAttempts.filter(a => a.correct).length;
+  const pracWrong = scopedAttempts.length - pracCorrect;
+  const pracAcc = scopedAttempts.length ? Math.round((pracCorrect * 100) / scopedAttempts.length) : 0;
+  const avgSec = scopedAttempts.length
+    ? Math.round(scopedAttempts.reduce((acc, a) => acc + (Number(a.timeTakenSeconds) || 0), 0) / scopedAttempts.length)
+    : 0;
+
   return el("div", { class: "col" },
     el("div", { class: "between" },
       el("div", { class: "col-sm" },
         el("h2", {}, `${examLabel} Practice Builder`),
         el("p", { class: "muted" }, "Build custom timed or untimed PYQ tests with instant check, MSQ multi-select, and early score completion.")
       ),
-      el("span", { class: "pill pill-emerald tabular" }, `${matching.length} matching PYQs`)
+      el("span", { class: "pill pill-emerald mono tabular" }, `${matching.length} matching PYQs`)
     ),
 
-    // 5-Dropdown Filter Card (matching Android PracticeScreen)
-    el("div", { class: "card col" },
-      el("div", { class: "grid-2" },
-        makeSelect("Subject", state.pSubject, subjects, v => { state.pSubject = v; state.pChapter = "All chapters"; }),
-        makeSelect("Chapter / Topic", state.pChapter, chapters, v => { state.pChapter = v; })
-      ),
-      el("div", { class: "grid-3" },
-        makeSelect("Question Type", state.pType, types, v => { state.pType = v; }),
-        makeSelect("Year", state.pYear, years, v => { state.pYear = v; }),
-        makeSelect("Attempt Status", state.pStatus, statuses, v => { state.pStatus = v; })
-      )
-    ),
-
-    // Session Options Card
-    el("div", { class: "card col" },
-      el("div", { class: "between" },
-        el("div", { class: "col-sm" },
-          el("strong", {}, "Question Count"),
-          el("span", { class: "muted" }, "Choose a quick drill or attempt All matching PYQs.")
+    el("div", { class: "practice-split" },
+      // Left 7-col Builder + Launch Cards
+      el("div", { class: "col" },
+        // 5-Dropdown Filter Card (matching Android PracticeScreen)
+        el("div", { class: "card col" },
+          el("div", { class: "grid-2" },
+            makeSelect("Subject", state.pSubject, subjects, v => { state.pSubject = v; state.pChapter = "All chapters"; }),
+            makeSelect("Chapter / Topic", state.pChapter, chapters, v => { state.pChapter = v; })
+          ),
+          el("div", { class: "grid-3" },
+            makeSelect("Question Type", state.pType, types, v => { state.pType = v; }),
+            makeSelect("Year", state.pYear, years, v => { state.pYear = v; }),
+            makeSelect("Attempt Status", state.pStatus, statuses, v => { state.pStatus = v; })
+          )
         ),
-        el("div", { class: "row" },
-          ...countChoices.map(cnt =>
+
+        // Session Options Card
+        el("div", { class: "card col" },
+          el("div", { class: "between" },
+            el("div", { class: "col-sm" },
+              el("strong", {}, "Question Count"),
+              el("span", { class: "muted" }, "Choose a quick drill or attempt All matching PYQs.")
+            ),
+            el("div", { class: "row" },
+              ...countChoices.map(cnt =>
+                el("button", {
+                  class: "btn-sm " + (state.pCount === cnt ? "btn-primary" : ""),
+                  onClick: () => { state.pCount = cnt; actions.render(); }
+                }, cnt === 0 ? `All (${matching.length})` : `${cnt}`)
+              )
+            )
+          ),
+          el("div", { class: "between", style: "padding-top:8px; border-top:1px solid var(--border);" },
+            el("div", { class: "col-sm" },
+              el("strong", {}, "Timed Test Mode"),
+              el("span", { class: "muted" }, state.pTimed ? `${state.pDuration} min countdown timer` : "Self-paced untimed practice")
+            ),
             el("button", {
-              class: "btn-sm " + (state.pCount === cnt ? "btn-primary" : ""),
-              onClick: () => { state.pCount = cnt; actions.render(); }
-            }, cnt === 0 ? `All (${matching.length})` : `${cnt}`)
+              class: "btn-sm " + (state.pTimed ? "btn-primary" : ""),
+              onClick: () => { state.pTimed = !state.pTimed; actions.render(); }
+            }, icon("timer", "ico-sm"), state.pTimed ? "Timed: ON" : "Timed: OFF")
+          ),
+          state.pTimed ? el("div", { class: "row" },
+            ...[5, 10, 15, 30].map(m =>
+              el("button", {
+                class: "btn-sm " + (state.pDuration === m ? "btn-soft" : ""),
+                onClick: () => { state.pDuration = m; actions.render(); }
+              }, `${m} mins`)
+            )
+          ) : null,
+          el("div", { class: "between", style: "padding-top:8px; border-top:1px solid var(--border);" },
+            el("div", { class: "col-sm" },
+              el("strong", {}, "Instant Answer Check"),
+              el("span", { class: "muted" }, state.pImmediate ? "Reveal verified key immediately on each question" : "Evaluate all answers at session end")
+            ),
+            el("button", {
+              class: "btn-sm " + (state.pImmediate ? "btn-primary" : ""),
+              onClick: () => { state.pImmediate = !state.pImmediate; actions.render(); }
+            }, state.pImmediate ? "Instant Check: ON" : "Instant Check: OFF")
+          )
+        ),
+
+        // Verified PYQ Launch + Supplemental AI Drill
+        el("div", { class: "grid-2" },
+          el("div", { class: "card col", style: "border-color:var(--emerald-border); background:var(--emerald-soft);" },
+            el("span", { class: "pill pill-emerald", style: "width:fit-content;" }, icon("checkCircle", "ico-sm"), "Verified Official PYQs"),
+            el("div", { style: "font-weight:600; font-size:15.5px; color:var(--emerald-on-soft);" },
+              matching.length > 0 ? `${matching.length} verified PYQ(s) ready` : "No matching PYQs for these filters"
+            ),
+            el("p", { style: "font-size:13px; color:var(--emerald-on-soft); opacity:0.9;" },
+              "Attempts sync directly to your PYQora Android & Web progress history."
+            ),
+            el("button", {
+              class: "btn-primary",
+              style: "margin-top:auto;",
+              disabled: !matching.length || state.practiceLoading,
+              onClick: () => actions.startPracticeSession({
+                examId: exam?.id || "",
+                subBranch: branch,
+                subjectName: state.pSubject,
+                topicName: state.pChapter,
+                yearFilter: state.pYear === "All years" ? null : Number(state.pYear),
+                questionTypeFilter: state.pType,
+                statusFilter: state.pStatus,
+                questionCount: state.pCount,
+                timedMode: state.pTimed,
+                durationMinutes: state.pDuration,
+                immediateFeedback: state.pImmediate,
+                aiGeneratedMode: false
+              })
+            }, icon("play", "ico-sm"), state.pCount === 0 && matching.length > 0 ? `Start Practice (All ${matching.length})` : "Start Verified Practice")
+          ),
+
+          el("div", { class: "card col" },
+            el("span", { class: "pill pill-blue", style: "width:fit-content;" }, icon("sparkles", "ico-sm"), "Supplemental AI Drill"),
+            el("div", { style: "font-weight:600; font-size:15.5px;" }, "Generate Extra AI Questions"),
+            el("p", { class: "muted" }, "Need fresh conceptual drills? Generate up to 5 AI MCQs without affecting official PYQ stats."),
+            el("button", {
+              class: "btn-soft",
+              style: "margin-top:auto;",
+              disabled: state.practiceLoading,
+              onClick: () => actions.startPracticeSession({
+                examId: exam?.id || "",
+                subBranch: branch,
+                subjectName: state.pSubject,
+                topicName: state.pChapter,
+                questionTypeFilter: "MCQ",
+                questionCount: state.pCount === 0 ? 5 : Math.min(5, state.pCount),
+                timedMode: state.pTimed,
+                durationMinutes: state.pDuration,
+                immediateFeedback: state.pImmediate,
+                aiGeneratedMode: true
+              })
+            }, icon("bulb", "ico-sm"), state.practiceLoading ? "Generating AI Drill..." : "Generate Supplemental Drill")
           )
         )
       ),
-      el("div", { class: "between", style: "padding-top:8px; border-top:1px solid var(--border);" },
-        el("div", { class: "col-sm" },
-          el("strong", {}, "Timed Test Mode"),
-          el("span", { class: "muted" }, state.pTimed ? `${state.pDuration} min countdown timer` : "Self-paced untimed practice")
-        ),
-        el("button", {
-          class: "btn-sm " + (state.pTimed ? "btn-primary" : ""),
-          onClick: () => { state.pTimed = !state.pTimed; actions.render(); }
-        }, icon("timer", "ico-sm"), state.pTimed ? "Timed: ON" : "Timed: OFF")
-      ),
-      state.pTimed ? el("div", { class: "row" },
-        ...[5, 10, 15, 30].map(m =>
-          el("button", {
-            class: "btn-sm " + (state.pDuration === m ? "btn-soft" : ""),
-            onClick: () => { state.pDuration = m; actions.render(); }
-          }, `${m} mins`)
-        )
-      ) : null,
-      el("div", { class: "between", style: "padding-top:8px; border-top:1px solid var(--border);" },
-        el("div", { class: "col-sm" },
-          el("strong", {}, "Instant Answer Check"),
-          el("span", { class: "muted" }, state.pImmediate ? "Reveal verified key immediately on each question" : "Evaluate all answers at session end")
-        ),
-        el("button", {
-          class: "btn-sm " + (state.pImmediate ? "btn-primary" : ""),
-          onClick: () => { state.pImmediate = !state.pImmediate; actions.render(); }
-        }, state.pImmediate ? "Instant Check: ON" : "Instant Check: OFF")
-      )
-    ),
 
-    // Verified PYQ Launch + Supplemental AI Drill
-    el("div", { class: "grid-2" },
-      el("div", { class: "card col", style: "border-color:var(--emerald-border); background:var(--emerald-soft);" },
-        el("span", { class: "pill pill-emerald", style: "width:fit-content;" }, icon("checkCircle", "ico-sm"), "Verified Official PYQs"),
-        el("div", { style: "font-weight:700; font-size:16px; color:var(--emerald-on-soft);" },
-          matching.length > 0 ? `${matching.length} verified PYQ(s) ready to practice` : "No matching PYQs for these filters"
-        ),
-        el("p", { style: "font-size:13px; color:var(--emerald-on-soft); opacity:0.88;" },
-          "Attempts sync directly to your PYQora Android & Web progress history."
-        ),
-        el("button", {
-          class: "btn-primary",
-          style: "margin-top:auto;",
-          disabled: !matching.length || state.practiceLoading,
-          onClick: () => actions.startPracticeSession({
-            examId: exam?.id || "",
-            subBranch: branch,
-            subjectName: state.pSubject,
-            topicName: state.pChapter,
-            yearFilter: state.pYear === "All years" ? null : Number(state.pYear),
-            questionTypeFilter: state.pType,
-            statusFilter: state.pStatus,
-            questionCount: state.pCount,
-            timedMode: state.pTimed,
-            durationMinutes: state.pDuration,
-            immediateFeedback: state.pImmediate,
-            aiGeneratedMode: false
-          })
-        }, icon("play", "ico-sm"), state.pCount === 0 && matching.length > 0 ? `Start Practice (All ${matching.length})` : "Start Verified Practice")
-      ),
-
+      // Right 5-col Practice Performance Summary (Dark Navy Banner + Stat Tiles)
       el("div", { class: "card col" },
-        el("span", { class: "pill pill-indigo", style: "width:fit-content;" }, icon("sparkles", "ico-sm"), "Supplemental AI Drill (Not Official PYQs)"),
-        el("div", { style: "font-weight:700; font-size:16px;" }, "Generate Extra AI Practice Questions"),
-        el("p", { class: "muted" }, "Need fresh conceptual drills for this subject/chapter? Generate up to 5 AI MCQs without affecting official PYQ stats."),
-        el("button", {
-          class: "btn-soft",
-          style: "margin-top:auto;",
-          disabled: state.practiceLoading,
-          onClick: () => actions.startPracticeSession({
-            examId: exam?.id || "",
-            subBranch: branch,
-            subjectName: state.pSubject,
-            topicName: state.pChapter,
-            questionTypeFilter: "MCQ",
-            questionCount: state.pCount === 0 ? 5 : Math.min(5, state.pCount),
-            timedMode: state.pTimed,
-            durationMinutes: state.pDuration,
-            immediateFeedback: state.pImmediate,
-            aiGeneratedMode: true
-          })
-        }, icon("bulb", "ico-sm"), state.practiceLoading ? "Generating AI Drill..." : "Generate Supplemental Drill")
+        el("div", { class: "between" },
+          el("h3", { style: "font-size:15.5px;" }, "Practice Performance"),
+          el("span", { class: "pill mono tabular" }, `${examLabel}`)
+        ),
+        el("div", { class: "navy-banner" },
+          el("div", { class: "col-sm", style: "gap:2px;" },
+            el("span", { class: "navy-kicker" }, "Overall Accuracy"),
+            el("div", { class: "navy-headline tabular" }, scopedAttempts.length ? `${pracAcc}%` : "—")
+          ),
+          el("div", { class: "col-sm", style: "gap:2px; text-align:right;" },
+            el("span", { class: "navy-kicker" }, "Total Attempts"),
+            el("div", { class: "navy-headline tabular" }, String(scopedAttempts.length))
+          )
+        ),
+        el("div", { class: "grid-3" },
+          el("div", { class: "card-compact", style: "border-radius:var(--radius-default); background:var(--emerald-soft); border:1px solid var(--emerald-border);" },
+            el("div", { style: "font-size:11.5px; color:var(--emerald-on-soft); font-weight:500;" }, "Correct"),
+            el("div", { class: "font-headline tabular", style: "font-size:22px; color:var(--emerald-on-soft);" }, String(pracCorrect))
+          ),
+          el("div", { class: "card-compact", style: "border-radius:var(--radius-default); background:var(--coral-soft); border:1px solid var(--coral-border);" },
+            el("div", { style: "font-size:11.5px; color:var(--coral-on-soft); font-weight:500;" }, "Incorrect"),
+            el("div", { class: "font-headline tabular", style: "font-size:22px; color:var(--coral-on-soft);" }, String(pracWrong))
+          ),
+          el("div", { class: "card-compact", style: "border-radius:var(--radius-default); background:var(--subtle); border:1px solid var(--border);" },
+            el("div", { style: "font-size:11.5px; color:var(--text-secondary); font-weight:500;" }, "Avg Time"),
+            el("div", { class: "font-headline tabular", style: "font-size:22px;" }, avgSec ? `${avgSec}s` : "—")
+          )
+        ),
+        el("div", { class: "col-sm" },
+          el("div", { class: "between" },
+            el("span", { class: "muted" }, "Solved Archive Coverage"),
+            el("span", { class: "mono tabular", style: "font-size:12px; font-weight:600;" }, `${scopedQs.filter(q => solvedIds.has(q.id)).length}/${scopedQs.length}`)
+          ),
+          el("div", { class: "progress-track" },
+            el("div", { class: "progress-fill blue", style: `width:${scopedQs.length ? Math.round((scopedQs.filter(q => solvedIds.has(q.id)).length * 100) / scopedQs.length) : 0}%` })
+          )
+        ),
+        incorrectIds.size > 0 ? el("button", {
+          class: "btn-soft btn-sm",
+          style: "width:100%;",
+          onClick: () => { state.pStatus = "Incorrect"; actions.render(); }
+        }, `Filter ${incorrectIds.size} Incorrect PYQ(s) to Retry`) : null
       )
     )
   );
@@ -940,6 +1003,16 @@ function renderPracticeResults(ctx, session) {
           el("button", { class: "btn-primary", onClick: actions.exitPracticeSession }, "Back to Practice")
         )
       ),
+      el("div", { class: "navy-banner" },
+        el("div", { class: "col-sm", style: "gap:2px;" },
+          el("span", { class: "navy-kicker" }, "Final Score"),
+          el("div", { class: "navy-headline tabular" }, `${correct} / ${total}`)
+        ),
+        el("div", { class: "col-sm", style: "gap:2px; text-align:right;" },
+          el("span", { class: "navy-kicker" }, "Session Accuracy"),
+          el("div", { class: "navy-headline tabular" }, `${acc}%`)
+        )
+      ),
       el("div", { class: "grid-4" },
         el("div", { class: "stat-card" },
           el("div", { class: "stat-icon", style: "background:var(--emerald-soft); color:var(--emerald);" }, icon("checkCircle")),
@@ -1181,7 +1254,7 @@ function renderPhotoScanPane(ctx) {
     state.scanError ? el("div", { class: "alert-error" }, state.scanError) : null
   );
 
-  const out = el("div", { class: "col" }, card);
+  const out = el("div", { class: "scan-split" }, card);
   if (state.scanResult) {
     const res = state.scanResult;
     const statusMap = {
@@ -1207,16 +1280,20 @@ function renderPhotoScanPane(ctx) {
             onClick: () => actions.openQuestionInWorkspace(m.question, res.matches.map(x => x.question))
           },
             el("div", { class: "between" },
-              el("span", { class: "pill pill-blue" }, `${m.question.examShortName} ${m.question.year} • ${m.question.topicName}`),
-              el("span", { class: "pill pill-emerald" }, `${m.matchStatus.toUpperCase()} (${m.confidencePercent}%)`)
+              el("span", { class: "pill pill-navy" }, `${m.question.examShortName} ${m.question.year} • ${m.question.topicName}`),
+              el("span", { class: "pill pill-emerald mono tabular" }, `${m.matchStatus.toUpperCase()} (${m.confidencePercent}%)`)
             ),
             mathDiv("", String(m.question.questionText || "").slice(0, 190))
           )
         )
       ) : null,
       res.explanation ? el("div", { class: "col" },
-        el("div", { class: "result-banner correct" },
-          el("strong", {}, `${res.explanation.isOfficialAnswerVerified ? "Official Verified Answer" : "AI Solution Answer"}: ${res.explanation.answer}`)
+        el("div", { class: "navy-banner" },
+          el("div", { class: "col-sm", style: "gap:2px;" },
+            el("span", { class: "navy-kicker" }, res.explanation.isOfficialAnswerVerified ? "Official Verified Answer" : "AI Solution Answer"),
+            el("div", { class: "navy-headline" }, String(res.explanation.answer || "—"))
+          ),
+          el("span", { class: "pill pill-emerald" }, icon("checkCircle", "ico-sm"), "Verified")
         ),
         el("div", { class: "step-list" },
           ...(res.explanation.solutionSteps || []).map((s, i) =>
@@ -1227,6 +1304,12 @@ function renderPhotoScanPane(ctx) {
           )
         )
       ) : null
+    ));
+  } else {
+    out.appendChild(el("div", { class: "card col", style: "align-items:center; text-align:center; justify-content:center; min-height:280px;" },
+      el("div", { class: "ai-avatar-badge", style: "width:48px; height:48px;" }, icon("sparkles", "ico-lg")),
+      el("h3", {}, "Verified Answer & Step-by-Step Solution"),
+      el("p", { class: "muted", style: "max-width:360px;" }, "Upload a question photo or paste text on the left. PYQora extracts equations via Vision OCR, searches verified PYQs, and renders a grounded step-by-step derivation here.")
     ));
   }
   return out;
@@ -1342,15 +1425,20 @@ export function renderProgressSection(ctx) {
       )
     ));
 
+    wrap.appendChild(el("div", { class: "disclaimer-banner" },
+      icon("shield", "ico-sm"),
+      el("span", {}, "Historical patterns are not guaranteed predictions of future examinations.")
+    ));
     wrap.appendChild(el("div", { class: "alert-info" }, analytics.coverageNote));
 
     const maxCnt = Math.max(1, ...analytics.yearWiseFrequencies.map(y => y.count));
     const chart = el("div", { class: "bar-chart" });
     analytics.yearWiseFrequencies.forEach(item => {
       const hPct = Math.round((item.count * 100) / maxCnt);
+      const isPeak = item.count > 0 && item.count === maxCnt;
       chart.appendChild(el("div", { class: "bar-col" },
         el("span", { class: "bar-val tabular" }, String(item.count)),
-        el("div", { class: "bar-rect" + (item.count === 0 ? " zero" : ""), style: `height:${Math.max(8, hPct)}%;` }),
+        el("div", { class: "bar-rect" + (item.count === 0 ? " zero" : (isPeak ? " peak" : "")), style: `height:${Math.max(8, hPct)}%;` }),
         el("span", { class: "bar-yr tabular" }, String(item.year))
       ));
     });

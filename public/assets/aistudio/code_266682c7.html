@@ -1,0 +1,471 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PYQora — Your AI Partner for Previous Year Questions</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-blue': '#155EEF',
+        'brand-blue-hover': '#0047C1',
+        'brand-blue-tint': '#EFF4FF',
+        'dark-navy': '#0F172A',
+        'on-dark-navy': '#FFFFFF',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#155EEF',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#EFF4FF',
+        'light-on-primary-container': '#003DA9',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F1F5F9',
+        'light-on-secondary-container': '#1E293B',
+        'light-tertiary': '#0F172A',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E2E8F0',
+        'light-on-tertiary-container': '#0F172A',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F1F5F9',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#8CA8FF',
+        'dark-primary': '#8CA8FF',
+        'dark-on-primary': '#002979',
+        'dark-primary-container': '#155EEF',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#94A3B8',
+        'dark-on-secondary': '#0F172A',
+        'dark-secondary-container': '#1E293B',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-tertiary': '#CBD5E1',
+        'dark-on-tertiary': '#0F172A',
+        'dark-tertiary-container': '#334155',
+        'dark-on-tertiary-container': '#F8FAFC',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1120',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0F172A',
+        'dark-surface-dim': '#0B1120',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#090D16',
+        'dark-surface-container-low': '#131C31',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-surface-container-highest': '#475569',
+        'dark-on-surface': '#F1F5F9',
+        'dark-surface-variant': '#1E293B',
+        'dark-on-surface-variant': '#94A3B8',
+        'dark-outline': '#64748B',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0F172A',
+        'dark-inverse-primary': '#155EEF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top Marketing Header -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+      <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+        <a href="#top" class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded bg-light-primary flex items-center justify-center text-light-on-primary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 6.5C4 5.12 5.12 4 6.5 4H13.5C14.88 4 16 5.12 16 6.5V13.5C16 14.88 14.88 16 13.5 16H6.5C5.12 16 4 14.88 4 13.5V6.5Z" stroke="currentColor" stroke-width="2"></path>
+              <path d="M12 12L20 20M20 12V20H12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </div>
+          <span class="font-headline text-headline-sm text-light-on-surface">PYQora</span>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-8" aria-label="Marketing navigation">
+          <a href="#exams" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors">Examinations</a>
+          <a href="#how-it-works" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors">How it works</a>
+          <a href="#analytics" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors">PYQ Intelligence</a>
+          <a href="#pricing" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors">Pricing</a>
+        </nav>
+
+        <div class="flex items-center gap-3">
+          <button type="button" class="hidden sm:inline-flex items-center px-3.5 py-2 rounded font-label text-label-lg text-light-on-surface hover:bg-light-surface-container transition-colors">Sign in</button>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center h-10 px-4 rounded bg-light-primary text-light-on-primary hover:bg-brand-blue-hover transition-colors">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Get Started</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <!-- Hero Section -->
+      <section class="bg-light-surface border-b border-light-outline-variant py-16 lg:py-20">
+        <div class="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div class="lg:col-span-6 flex flex-col gap-6">
+            <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-light-primary-container text-light-on-primary-container">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified</span>
+              <span class="font-label text-label-md">Your AI Partner for Previous Year Questions</span>
+            </div>
+
+            <h1 class="font-headline text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance">
+              Every PYQ Has a Story. Discover It with AI.
+            </h1>
+
+            <p class="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
+              Search, solve, understand and analyse previous year questions from India&#39;s competitive examinations — all in one intelligent platform.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-2 h-10 px-4 rounded bg-light-primary text-light-on-primary hover:bg-brand-blue-hover transition-colors">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Get Started</span>
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+              </button>
+              <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded bg-light-surface text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">Explore PYQs</span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-6 pt-4 border-t border-light-outline-variant">
+              <div class="flex flex-col">
+                <span class="font-headline text-headline-sm text-light-on-surface tabular-nums">120,000+</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant">Verified PYQs indexed</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-headline text-headline-sm text-light-on-surface tabular-nums">12+ Exams</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant">GATE, JEE, NEET, UPSC &amp; more</span>
+              </div>
+              <div class="flex flex-col">
+                <span class="font-headline text-headline-sm text-light-on-surface tabular-nums">98.4%</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant">Photo match accuracy</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Product Preview: AI Question Solver Mockup -->
+          <div class="lg:col-span-6">
+            <div class="bg-light-background border border-light-outline-variant rounded-lg p-5 shadow-md flex flex-col gap-4">
+              <div class="flex items-center justify-between pb-3 border-b border-light-outline-variant">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-light-primary text-[20px]" aria-hidden="true">auto_awesome</span>
+                  <span class="font-title text-title-sm text-light-on-surface">PYQora AI Solver</span>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-md tabular-nums">
+                  <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+                  98% Match
+                </span>
+              </div>
+
+              <div class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-mono-sm text-light-primary">GATE CSE 2023 · Shift 1 · Q.14</span>
+                  <span class="font-label text-label-md text-light-on-surface-variant">Engineering Mathematics</span>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface">
+                  Let <span class="font-mono text-mono-md">A</span> be a 3×3 matrix with eigenvalues 1, 2, and 3. What is the determinant of <span class="font-mono text-mono-md">A² + 2A + I</span>?
+                </p>
+              </div>
+
+              <div class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-light-on-surface-variant">Step-by-Step Solution</span>
+                  <span class="px-2 py-0.5 rounded bg-dark-navy text-on-dark-navy font-label text-label-md tabular-nums">Answer: 144</span>
+                </div>
+                <div class="flex flex-col gap-2 font-body text-body-sm text-light-on-surface-variant">
+                  <p><strong class="text-light-on-surface">1. Eigenvalue property:</strong> If <span class="font-mono text-mono-sm">λ</span> is an eigenvalue of <span class="font-mono text-mono-sm">A</span>, then <span class="font-mono text-mono-sm">(λ² + 2λ + 1) = (λ + 1)²</span> is an eigenvalue of <span class="font-mono text-mono-sm">A² + 2A + I</span>.</p>
+                  <p><strong class="text-light-on-surface">2. Compute eigenvalues:</strong> For λ ∈ {1, 2, 3}, new eigenvalues are {4, 9, 16}.</p>
+                  <p><strong class="text-light-on-surface">3. Determinant:</strong> Product = 4 × 9 × 4 = <span class="font-mono text-mono-sm text-light-primary">144</span> (wait: 4 × 9 × 16 = 576).</p>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <span class="font-body text-body-sm text-light-on-surface-variant">Appeared 6 times in last 10 years</span>
+                <span class="font-label text-label-md text-light-primary">Ask follow-up →</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Supported Examinations -->
+      <section id="exams" class="py-12 border-b border-light-outline-variant bg-light-background">
+        <div class="max-w-6xl mx-auto px-6 flex flex-col gap-6">
+          <div class="flex flex-col md:flex-row md:items-end justify-between gap-2">
+            <div>
+              <h2 class="font-headline text-headline-md text-light-on-surface">Supported examinations</h2>
+              <p class="font-body text-body-md text-light-on-surface-variant">Verified question banks across India&#39;s major competitive exams.</p>
+            </div>
+            <span class="font-label text-label-md text-light-on-surface-variant tabular-nums">1995 – 2025 Archives</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">GATE</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">18k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">JEE Main &amp; Adv</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">24k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">NEET UG</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">16k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">UPSC CSE</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">14k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">SSC CGL</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">19k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">Banking</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">11k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">Railway</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">9k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">CAT</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">6k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">CUET</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">7k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">UGC NET</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">8k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">State PSC</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">12k+</span>
+            </div>
+            <div class="bg-light-surface border border-light-outline-variant rounded p-3.5 flex items-center justify-between">
+              <span class="font-title text-title-sm text-light-on-surface">Other Exams</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">5k+</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- How PYQora Works & Core Capabilities -->
+      <section id="how-it-works" class="py-16 bg-light-surface border-b border-light-outline-variant">
+        <div class="max-w-6xl mx-auto px-6 flex flex-col gap-10">
+          <div class="max-w-2xl">
+            <h2 class="font-headline text-headline-lg text-light-on-surface mb-2">How PYQora works</h2>
+            <p class="font-body text-body-lg text-light-on-surface-variant">From a photo on your desk to complete conceptual mastery in four structured steps.</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+            <article class="bg-light-background border border-light-outline-variant rounded-md p-6 flex flex-col gap-3">
+              <div class="w-10 h-10 rounded bg-light-primary-container text-light-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_camera</span>
+              </div>
+              <h3 class="font-title text-title-sm text-light-on-surface">AI Question Identification</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant">Upload a photo or paste text. PYQora matches the exact exam, year, shift, and subject in seconds.</p>
+            </article>
+
+            <article class="bg-light-background border border-light-outline-variant rounded-md p-6 flex flex-col gap-3">
+              <div class="w-10 h-10 rounded bg-light-primary-container text-light-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">functions</span>
+              </div>
+              <h3 class="font-title text-title-sm text-light-on-surface">Step-by-Step Explanations</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant">Clear mathematical derivations, shortcut methods, and why each distractor option is incorrect.</p>
+            </article>
+
+            <article class="bg-light-background border border-light-outline-variant rounded-md p-6 flex flex-col gap-3">
+              <div class="w-10 h-10 rounded bg-light-primary-container text-light-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">forum</span>
+              </div>
+              <h3 class="font-title text-title-sm text-light-on-surface">Discuss with PYQora</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant">Ask follow-up doubts in a focused educational chat with full awareness of the question context.</p>
+            </article>
+
+            <article id="analytics" class="bg-light-background border border-light-outline-variant rounded-md p-6 flex flex-col gap-3">
+              <div class="w-10 h-10 rounded bg-light-primary-container text-light-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">analytics</span>
+              </div>
+              <h3 class="font-title text-title-sm text-light-on-surface">Historical Question Analytics</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant">Inspect topic frequency, year-wise distribution, and when a concept last appeared.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Student Benefits + Pricing Plans -->
+      <section id="pricing" class="py-16 bg-light-background">
+        <div class="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          <div class="lg:col-span-5 flex flex-col gap-5">
+            <h2 class="font-headline text-headline-lg text-light-on-surface">Built for serious aspirants</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant">Replace scattered PDFs and generic chatbots with a dedicated PYQ intelligence workspace.</p>
+            <ul class="flex flex-col gap-3.5 pt-2">
+              <li class="flex items-start gap-3">
+                <span class="material-symbols-outlined text-success text-[20px] mt-0.5" aria-hidden="true">check_circle</span>
+                <span class="font-body text-body-md text-light-on-surface">Verified official answer keys with shift-level metadata</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="material-symbols-outlined text-success text-[20px] mt-0.5" aria-hidden="true">check_circle</span>
+                <span class="font-body text-body-md text-light-on-surface">Timed and untimed chapter-wise practice mode</span>
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="material-symbols-outlined text-success text-[20px] mt-0.5" aria-hidden="true">check_circle</span>
+                <span class="font-body text-body-md text-light-on-surface">Personal bookmarks, revision notes, and accuracy tracking</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6 items-stretch">
+            <article class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col justify-between gap-6">
+              <div class="flex flex-col gap-3">
+                <span class="font-label text-label-md text-light-on-surface-variant">Free Starter</span>
+                <div class="flex items-baseline gap-1">
+                  <span class="font-headline text-headline-lg text-light-on-surface tabular-nums">₹0</span>
+                  <span class="font-body text-body-sm text-light-on-surface-variant">/ month</span>
+                </div>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Explore PYQs and test AI question identification.</p>
+                <ul class="flex flex-col gap-2 pt-2 font-body text-body-sm text-light-on-surface">
+                  <li>• 10 AI photo solves per day</li>
+                  <li>• Full PYQ archive browsing</li>
+                  <li>• Basic subject progress tracking</li>
+                </ul>
+              </div>
+              <button type="button" class="w-full py-2.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-lg transition-colors">Start Free</button>
+            </article>
+
+            <article class="bg-dark-navy text-on-dark-navy border border-dark-navy rounded-md p-6 flex flex-col justify-between gap-6">
+              <div class="flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-md text-dark-primary">PYQora Pro</span>
+                  <span class="px-2 py-0.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Popular</span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                  <span class="font-headline text-headline-lg text-on-dark-navy tabular-nums">₹299</span>
+                  <span class="font-body text-body-sm text-dark-on-surface-variant">/ month</span>
+                </div>
+                <p class="font-body text-body-sm text-dark-on-surface-variant">Unlimited AI solving, deep analytics, and timed mock sets.</p>
+                <ul class="flex flex-col gap-2 pt-2 font-body text-body-sm text-on-dark-navy">
+                  <li>• Unlimited AI photo &amp; text solving</li>
+                  <li>• Full PYQ Intelligence trend charts</li>
+                  <li>• Unlimited AI follow-up discussions</li>
+                </ul>
+              </div>
+              <button type="button" class="w-full py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-brand-blue-hover font-label text-label-lg transition-colors">Upgrade to Pro</button>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-light-surface border-t border-light-outline-variant py-8">
+      <div class="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-2">
+          <span class="font-headline text-title-md text-light-on-surface">PYQora</span>
+          <span class="font-body text-body-sm text-light-on-surface-variant">— Your AI Partner for Previous Year Questions.</span>
+        </div>
+        <div class="flex items-center gap-6 font-body text-body-sm text-light-on-surface-variant">
+          <a href="#exams" class="hover:text-light-on-surface">Exams</a>
+          <a href="#pricing" class="hover:text-light-on-surface">Pricing</a>
+          <a href="#top" class="hover:text-light-on-surface">Privacy</a>
+          <a href="#top" class="hover:text-light-on-surface">Terms</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MatchStatus
 import com.example.data.model.YearFrequency
-import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalPyqColors
+import com.example.ui.theme.SourceCodeProFont
 
 @Composable
 fun VerificationBadge(
@@ -160,13 +160,13 @@ fun FormulaBlock(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth()
     ) {
         Text(
             text = formula,
-            fontFamily = JetBrainsMono,
+            fontFamily = SourceCodeProFont,
             fontSize = 13.sp,
             lineHeight = 20.sp,
             color = MaterialTheme.colorScheme.onSurface,
@@ -187,7 +187,7 @@ fun StatMetricCard(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -239,8 +239,9 @@ fun YearlyFrequencyBarChart(
     if (frequencies.isEmpty()) return
     val maxCount = (frequencies.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1)
     val barColor = MaterialTheme.colorScheme.primary
+    val peakBarColor = MaterialTheme.colorScheme.tertiary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val zeroColor = MaterialTheme.colorScheme.outline
+    val zeroColor = MaterialTheme.colorScheme.outlineVariant
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -252,6 +253,7 @@ fun YearlyFrequencyBarChart(
             verticalAlignment = Alignment.Bottom
         ) {
             frequencies.forEach { item ->
+                val isPeak = item.count > 0 && item.count == maxCount
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -259,8 +261,13 @@ fun YearlyFrequencyBarChart(
                     Text(
                         text = item.count.toString(),
                         style = MaterialTheme.typography.labelMedium,
+                        fontFamily = SourceCodeProFont,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (item.count > 0) barColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = when {
+                            isPeak -> peakBarColor
+                            item.count > 0 -> barColor
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                     Spacer(Modifier.height(4.dp))
                     Canvas(
@@ -274,15 +281,19 @@ fun YearlyFrequencyBarChart(
                             color = trackColor,
                             topLeft = Offset(left, 0f),
                             size = Size(barWidth, size.height),
-                            cornerRadius = CornerRadius(8f, 8f)
+                            cornerRadius = CornerRadius(6f, 6f)
                         )
                         val fillRatio = item.count.toFloat() / maxCount.toFloat()
                         val barHeight = if (item.count == 0) 6f else (size.height * fillRatio).coerceAtLeast(14f)
                         drawRoundRect(
-                            color = if (item.count == 0) zeroColor else barColor,
+                            color = when {
+                                item.count == 0 -> zeroColor
+                                isPeak -> peakBarColor
+                                else -> barColor
+                            },
                             topLeft = Offset(left, size.height - barHeight),
                             size = Size(barWidth, barHeight),
-                            cornerRadius = CornerRadius(8f, 8f)
+                            cornerRadius = CornerRadius(6f, 6f)
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -308,7 +319,7 @@ fun EmptyStateCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -349,7 +360,7 @@ fun EmptyStateCard(
             )
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onAction, shape = RoundedCornerShape(10.dp)) {
+                Button(onClick = onAction, shape = RoundedCornerShape(8.dp)) {
                     Text(actionLabel)
                 }
             }

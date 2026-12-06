@@ -3,294 +3,764 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PYQora — Competitive Exam PYQ Archive</title>
+  <title>PYQora — Your AI Partner for Previous Year Questions</title>
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Alata&family=Instrument+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f8f9fb;
+      --bg: #f8fafc;
       --surface: #ffffff;
-      --subtle: #f1f5f9;
+      --surface-dim: #f1f5f9;
       --text: #0f172a;
-      --muted: #475569;
+      --text-secondary: #475569;
+      --outline: #64748b;
       --border: #e2e8f0;
       --border-strong: #cbd5e1;
-      --primary: #1d4ed8;
-      --primary-hover: #1e40af;
+
+      --primary: #155eef;
+      --primary-hover: #0047c1;
       --on-primary: #ffffff;
-      --primary-soft: #eff6ff;
-      --primary-on-soft: #1e3a8a;
-      --emerald-soft: #ecfdf5;
-      --emerald-on-soft: #065f46;
-      --emerald-border: #a7f3d0;
+      --primary-tint: #eff4ff;
+      --on-primary-tint: #003da9;
+
+      --dark-navy: #0f172a;
+      --on-dark-navy: #ffffff;
+      --dark-navy-muted: #94a3b8;
+
+      --success: #15803d;
+      --success-container: #dcfce7;
+      --on-success-container: #14532d;
+
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
     }
+
     [data-theme="dark"] {
       --bg: #0b1120;
-      --surface: #111827;
-      --subtle: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --border: #1f2937;
-      --border-strong: #334155;
-      --primary: #60a5fa;
-      --primary-hover: #3b82f6;
-      --on-primary: #0b1120;
-      --primary-soft: #172554;
-      --primary-on-soft: #dbeafe;
-      --emerald-soft: #064e3b;
-      --emerald-on-soft: #a7f3d0;
-      --emerald-border: #065f46;
+      --surface: #0f172a;
+      --surface-dim: #1e293b;
+      --text: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --outline: #64748b;
+      --border: #334155;
+      --border-strong: #475569;
+
+      --primary: #8ca8ff;
+      --primary-hover: #a8bfff;
+      --on-primary: #002979;
+      --primary-tint: rgba(21, 94, 239, 0.22);
+      --on-primary-tint: #dbeafe;
+
+      --dark-navy: #131c31;
+      --on-dark-navy: #f8fafc;
+      --dark-navy-muted: #94a3b8;
+
+      --success: #4ade80;
+      --success-container: rgba(21, 128, 61, 0.24);
+      --on-success-container: #bbf7d0;
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
       line-height: 1.55;
+      font-size: 14px;
       -webkit-font-smoothing: antialiased;
     }
-    h1, h2, h3, .wordmark {
-      font-family: "Plus Jakarta Sans", "Inter", -apple-system, sans-serif;
-      letter-spacing: -0.02em;
-    }
-    code {
-      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-      font-size: 12px;
-      padding: 2px 6px;
-      border-radius: 6px;
-      background: var(--subtle);
-      border: 1px solid var(--border);
+
+    h1, h2, .font-headline {
+      font-family: "Alata", "Instrument Sans", sans-serif;
+      font-weight: 400;
+      letter-spacing: -0.015em;
       color: var(--text);
     }
+
+    .mono {
+      font-family: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    a { color: inherit; }
+
+    .container {
+      width: 100%;
+      max-width: 1152px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Sticky Top Header */
     header {
-      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
       background: var(--surface);
-      padding: 12px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      height: 64px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 16px;
     }
     .brand {
       display: inline-flex;
       align-items: center;
       gap: 10px;
       text-decoration: none;
-      color: var(--text);
     }
-    .brand-logo {
-      width: 30px;
-      height: 30px;
+    .brand-mark {
+      width: 32px;
+      height: 32px;
       border-radius: 8px;
+      background: #155eef;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .brand-mark img {
+      width: 32px;
+      height: 32px;
+      object-fit: cover;
       display: block;
-      object-fit: contain;
     }
     .wordmark {
-      font-size: 18px;
-      font-weight: 800;
+      font-family: "Alata", sans-serif;
+      font-size: 20px;
+      line-height: 28px;
+      color: var(--text);
     }
-    .theme-btn {
-      font: inherit;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 7px 12px;
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+    .nav-links a {
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: color 120ms ease-out;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 16px;
       border-radius: 8px;
-      border: 1px solid var(--border-strong);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
-      cursor: pointer;
-      transition: background-color 0.15s ease, border-color 0.15s ease;
+      transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+      white-space: nowrap;
     }
-    .theme-btn:hover { background: var(--subtle); }
-    .theme-btn:focus-visible, .card:focus-visible {
-      outline: 2px solid var(--primary);
-      outline-offset: 2px;
+    .btn:hover { background: var(--surface-dim); border-color: var(--border-strong); }
+    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .btn-ghost { border-color: transparent; background: transparent; color: var(--text); }
+    .btn-ghost:hover { background: var(--surface-dim); border-color: transparent; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
     }
-    main {
-      flex: 1;
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+      color: var(--on-primary);
+    }
+    .btn-lg { height: 44px; padding: 0 20px; }
+
+    /* Hero Section */
+    .hero-section {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 64px 0 72px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 48px;
+      align-items: center;
+    }
+    .hero-copy {
+      grid-column: span 6;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      align-self: flex-start;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      background: var(--primary-tint);
+      color: var(--on-primary-tint);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .hero-title {
+      font-size: 48px;
+      line-height: 56px;
+      letter-spacing: -0.5px;
+    }
+    .hero-desc {
+      font-size: 16px;
+      line-height: 26px;
+      color: var(--text-secondary);
+      max-width: 540px;
+    }
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding-top: 4px;
+    }
+    .hero-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .metric-val {
+      font-family: "Alata", sans-serif;
+      font-size: 20px;
+      line-height: 28px;
+      color: var(--text);
+    }
+    .metric-label {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* Hero Product Preview Card */
+    .hero-preview {
+      grid-column: span 6;
+    }
+    .solver-frame {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .solver-frame-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .match-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      background: var(--success-container);
+      color: var(--on-success-container);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .match-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--success);
+    }
+    .preview-inner-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .navy-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--dark-navy);
+      color: var(--on-dark-navy);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    /* Sections */
+    .band {
+      padding: 56px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .band-surface { background: var(--surface); }
+    .band-canvas { background: var(--bg); }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 { font-size: 28px; line-height: 36px; }
+    .section-sub { font-size: 15px; color: var(--text-secondary); margin-top: 4px; }
+
+    /* Supported Exams Grid */
+    .exams-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .exam-chip-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-decoration: none;
+      transition: border-color 120ms ease-out;
+    }
+    .exam-chip-card:hover { border-color: var(--primary); }
+    .exam-chip-name { font-size: 14px; font-weight: 600; color: var(--text); }
+    .exam-chip-count { font-size: 12px; color: var(--text-secondary); }
+
+    /* 4-Step Cards */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .feature-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .feature-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: var(--primary-tint);
+      color: var(--primary);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 40px 24px;
     }
-    .wrap {
-      width: 100%;
-      max-width: 820px;
+    .feature-card h3 { font-size: 15px; font-weight: 600; color: var(--text); }
+    .feature-card p { font-size: 14px; line-height: 22px; color: var(--text-secondary); }
+
+    /* Portals & Plans Band */
+    .portals-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 36px;
+      align-items: start;
+    }
+    .benefits-col {
+      grid-column: span 5;
       display: flex;
       flex-direction: column;
-      gap: 32px;
+      gap: 16px;
     }
-    .hero {
+    .benefits-list {
+      list-style: none;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      max-width: 620px;
+      padding-top: 6px;
     }
-    .eyebrow {
-      display: inline-block;
-      width: fit-content;
-      padding: 4px 10px;
-      border-radius: 6px;
-      background: var(--primary-soft);
-      border: 1px solid var(--border);
-      color: var(--primary-on-soft);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.01em;
-    }
-    h1 {
-      font-size: 32px;
-      font-weight: 800;
-      line-height: 1.2;
+    .benefits-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14px;
       color: var(--text);
     }
-    h2 {
-      font-size: 19px;
+    .check-dot {
+      color: var(--success);
       font-weight: 700;
-      color: var(--text);
+      flex-shrink: 0;
     }
-    .muted {
-      color: var(--muted);
-      font-size: 15px;
-      line-height: 1.6;
-    }
-    .grid {
+    .portal-cards {
+      grid-column: span 7;
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 16px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
     }
-    @media (max-width: 640px) {
-      .grid { grid-template-columns: 1fr; }
-      h1 { font-size: 26px; }
-      main { padding: 28px 16px; }
-    }
-    .card {
+    .portal-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 12px;
       padding: 24px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      text-decoration: none;
-      color: inherit;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
+      justify-content: space-between;
+      gap: 20px;
+      box-shadow: var(--shadow-xs);
     }
-    .card:hover {
-      border-color: var(--primary);
+    .portal-card.dark-card {
+      background: var(--dark-navy);
+      border-color: var(--dark-navy);
+      color: var(--on-dark-navy);
     }
-    .card-desc {
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.6;
+    .portal-card.dark-card h3,
+    .portal-card.dark-card .price-val {
+      color: var(--on-dark-navy);
     }
-    .tag {
-      display: inline-block;
-      width: fit-content;
-      padding: 3px 9px;
-      border-radius: 6px;
+    .portal-card.dark-card p,
+    .portal-card.dark-card .muted-line {
+      color: var(--dark-navy-muted);
+    }
+    .portal-card ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+    .portal-kicker {
       font-size: 12px;
       font-weight: 600;
-      background: var(--emerald-soft);
-      color: var(--emerald-on-soft);
-      border: 1px solid var(--emerald-border);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
     }
-    .tag.admin {
-      background: var(--primary-soft);
-      color: var(--primary-on-soft);
-      border-color: var(--border);
-    }
-    .cta {
-      margin-top: auto;
-      padding-top: 8px;
-    }
-    .cta-btn {
-      display: block;
-      width: 100%;
-      padding: 10px 16px;
-      border-radius: 10px;
-      background: var(--primary);
-      color: var(--on-primary);
-      font-weight: 600;
-      text-align: center;
-      font-size: 14px;
-      transition: background-color 0.15s ease;
-    }
-    .card:hover .cta-btn {
-      background: var(--primary-hover);
-    }
-    .cta-btn.secondary {
-      background: var(--subtle);
-      color: var(--text);
-      border: 1px solid var(--border-strong);
-    }
-    .card:hover .cta-btn.secondary {
-      border-color: var(--primary);
-      color: var(--primary);
-    }
+    .portal-card.dark-card .portal-kicker { color: #8ca8ff; }
+
+    /* Footer */
     footer {
-      border-top: 1px solid var(--border);
-      padding: 16px 24px;
-      text-align: center;
-      color: var(--muted);
+      background: var(--surface);
+      padding: 28px 0;
+      margin-top: auto;
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
       font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .footer-links a { text-decoration: none; transition: color 120ms ease-out; }
+    .footer-links a:hover { color: var(--text); }
+
+    @media (max-width: 1024px) {
+      .hero-copy, .hero-preview { grid-column: span 12; }
+      .exams-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .benefits-col, .portal-cards { grid-column: span 12; }
+    }
+    @media (max-width: 680px) {
+      .nav-links { display: none; }
+      .hero-section { padding: 40px 0 48px; }
+      .hero-title { font-size: 32px; line-height: 38px; }
+      .exams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .steps-grid, .portal-cards { grid-template-columns: 1fr; }
     }
   </style>
 </head>
-<body>
+<body id="top">
+  <!-- Sticky Header -->
   <header>
-    <a class="brand" href="./">
-      <img class="brand-logo" src="./logo.png" alt="PYQora logo" />
-      <span class="wordmark">PYQora</span>
-    </a>
-    <button id="themeBtn" class="theme-btn" type="button">Dark Mode</button>
+    <div class="container header-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark">
+          <img src="./logo.png" alt="PYQora logo" />
+        </span>
+        <span class="wordmark">PYQora</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Portal navigation">
+        <a href="#exams">Examinations</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#portals">Portals</a>
+        <a href="./admin/">Admin Panel</a>
+      </nav>
+
+      <div class="header-actions">
+        <button id="themeBtn" class="btn btn-ghost" type="button" aria-label="Toggle color theme">Dark Mode</button>
+        <a class="btn btn-ghost" href="./user/">Sign in</a>
+        <a class="btn btn-primary" href="./user/">Get Started</a>
+      </div>
+    </div>
   </header>
 
   <main>
-    <div class="wrap">
-      <section class="hero">
-        <span class="eyebrow">Web Portals • Synced with Android</span>
-        <h1>Verified Previous Year Questions</h1>
-        <p class="muted">
-          Focused PYQ practice for JEE, GATE, NEET, UPSC, SSC, and Hindi-medium exams.
-          Sign in with Email &amp; Password, Phone OTP, or Google to keep your progress synced across Android and Web.
-        </p>
-      </section>
+    <!-- Hero Section -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="hero-pill">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+            Your AI Partner for Previous Year Questions
+          </span>
 
-      <section class="grid">
-        <a class="card" href="./user/">
-          <span class="tag">Students</span>
-          <h2>Student Practice Portal</h2>
-          <p class="card-desc">
-            Select your target exam and sub-branch, monitor subject-wise completion, filter questions by chapter, type, year, and status, and review bookmarks.
-          </p>
-          <div class="cta">
-            <span class="cta-btn">Open Student Portal</span>
-          </div>
-        </a>
+          <h1 class="hero-title">Every PYQ Has a Story. Discover It with AI.</h1>
 
-        <a class="card" href="./admin/">
-          <span class="tag admin">Administrators</span>
-          <h2>Admin Content Panel</h2>
-          <p class="card-desc">
-            Manage exam catalogs (English &amp; हिंदी) and sub-branches, bulk stage questions via Normal Text or JSON, and approve papers for publication.
+          <p class="hero-desc">
+            Search, solve, understand, and analyse verified previous year questions from India's competitive examinations — seamlessly synced across PYQora Android and Web.
           </p>
-          <div class="cta">
-            <span class="cta-btn secondary">Open Admin Panel</span>
+
+          <div class="hero-cta-row">
+            <a class="btn btn-primary btn-lg" href="./user/">
+              Get Started
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+            </a>
+            <a class="btn btn-lg" href="./user/">Explore PYQs</a>
+            <a class="btn btn-ghost btn-lg" href="./admin/">Admin Panel</a>
           </div>
-        </a>
-      </section>
-    </div>
+
+          <div class="hero-metrics">
+            <div>
+              <div class="metric-val tabular">120,000+</div>
+              <div class="metric-label">Verified PYQs indexed</div>
+            </div>
+            <div>
+              <div class="metric-val tabular">12+ Exams</div>
+              <div class="metric-label">GATE, JEE, NEET, UPSC &amp; more</div>
+            </div>
+            <div>
+              <div class="metric-val tabular">Android + Web</div>
+              <div class="metric-label">Real-time Firestore sync</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Product Preview: AI Question Solver Card -->
+        <div class="hero-preview">
+          <div class="solver-frame">
+            <div class="solver-frame-head">
+              <div style="display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"/></svg>
+                <span>PYQora AI Solver</span>
+              </div>
+              <span class="match-badge tabular">
+                <span class="match-dot"></span>
+                98% Verified Match
+              </span>
+            </div>
+
+            <div class="preview-inner-card">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span class="mono" style="font-size:12px; color:var(--primary); font-weight:500;">GATE CSE 2023 · Shift 1 · Q.14</span>
+                <span style="font-size:12px; color:var(--text-secondary); font-weight:500;">Engineering Mathematics</span>
+              </div>
+              <p style="font-size:14px; line-height:22px; color:var(--text);">
+                Let <span class="mono">A</span> be a 3×3 matrix with eigenvalues 1, 2, and 3. What is the determinant of <span class="mono">A² + 2A + I</span>?
+              </p>
+            </div>
+
+            <div class="preview-inner-card">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span style="font-size:12px; font-weight:600; color:var(--text-secondary);">Step-by-Step Solution</span>
+                <span class="navy-pill tabular">Answer: 576</span>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:8px; font-size:13px; line-height:20px; color:var(--text-secondary);">
+                <p><strong style="color:var(--text);">1. Eigenvalue property:</strong> If <span class="mono">λ</span> is an eigenvalue of <span class="mono">A</span>, then <span class="mono">(λ² + 2λ + 1) = (λ + 1)²</span> is an eigenvalue of <span class="mono">A² + 2A + I</span>.</p>
+                <p><strong style="color:var(--text);">2. Compute eigenvalues:</strong> For λ ∈ {1, 2, 3}, the transformed eigenvalues are {4, 9, 16}.</p>
+                <p><strong style="color:var(--text);">3. Determinant:</strong> Product = 4 × 9 × 16 = <span class="mono" style="color:var(--primary); font-weight:600;">576</span>.</p>
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:2px;">
+              <span style="font-size:12.5px; color:var(--text-secondary);">Appeared 6 times in last 10 years</span>
+              <a href="./user/" style="font-size:12.5px; font-weight:600; color:var(--primary); text-decoration:none;">Open in Workspace →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supported Examinations -->
+    <section id="exams" class="band band-canvas">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Supported examinations</h2>
+            <p class="section-sub">Verified question banks across India's major competitive and entrance exams.</p>
+          </div>
+          <span class="mono" style="font-size:12px; color:var(--text-secondary);">1995 – 2025 Archives</span>
+        </div>
+
+        <div class="exams-grid">
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">GATE</span><span class="exam-chip-count mono">18k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">JEE Main &amp; Adv</span><span class="exam-chip-count mono">24k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">NEET UG</span><span class="exam-chip-count mono">16k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">UPSC CSE</span><span class="exam-chip-count mono">14k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">SSC CGL</span><span class="exam-chip-count mono">19k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">Banking</span><span class="exam-chip-count mono">11k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">Railway</span><span class="exam-chip-count mono">9k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">CAT</span><span class="exam-chip-count mono">6k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">CUET</span><span class="exam-chip-count mono">7k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">UGC NET</span><span class="exam-chip-count mono">8k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">State PSC</span><span class="exam-chip-count mono">12k+</span></a>
+          <a class="exam-chip-card" href="./user/"><span class="exam-chip-name">Hindi &amp; School</span><span class="exam-chip-count mono">5k+</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- How PYQora Works -->
+    <section id="how-it-works" class="band band-surface">
+      <div class="container">
+        <div class="section-head">
+          <div style="max-width:600px;">
+            <h2>How PYQora works</h2>
+            <p class="section-sub">From a photo on your desk to complete conceptual mastery in four structured steps.</p>
+          </div>
+        </div>
+
+        <div class="steps-grid">
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </div>
+            <h3>AI Question Identification</h3>
+            <p>Upload a photo or paste text. PYQora extracts equations via Vision OCR and matches the exact exam, year, and topic.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 4H6l6 8-6 8h12"/></svg>
+            </div>
+            <h3>Step-by-Step Explanations</h3>
+            <p>Clear KaTeX mathematical derivations, exam-hall shortcuts, and distractor analysis grounded in official keys.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <h3>Discuss with PYQora</h3>
+            <p>Ask follow-up doubts in a focused educational chat with full awareness of the question context and options.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            </div>
+            <h3>Historical Question Analytics</h3>
+            <p>Inspect deterministic year-wise topic frequency, difficulty distribution, and repeated core concepts.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Student & Admin Portals -->
+    <section id="portals" class="band band-canvas">
+      <div class="container portals-grid">
+        <div class="benefits-col">
+          <h2>Built for serious aspirants</h2>
+          <p class="section-sub">Replace scattered PDFs and generic chatbots with a dedicated PYQ intelligence workspace synced with your Android app.</p>
+          <ul class="benefits-list">
+            <li><span class="check-dot">✓</span><span>Verified official answer keys with exam, branch, and chapter metadata</span></li>
+            <li><span class="check-dot">✓</span><span>Timed and untimed chapter-wise practice mode with MCQ, MSQ &amp; NAT support</span></li>
+            <li><span class="check-dot">✓</span><span>Personal bookmarks, study notes, accuracy analytics, and synced AI doubt threads</span></li>
+          </ul>
+        </div>
+
+        <div class="portal-cards">
+          <article class="portal-card dark-card">
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between;">
+                <span class="portal-kicker">Student Workspace</span>
+                <span style="padding:2px 8px; border-radius:9999px; background:#155eef; color:#ffffff; font-size:11px; font-weight:600;">Synced</span>
+              </div>
+              <h3 class="font-headline" style="font-size:24px; line-height:32px;">Student Practice Portal</h3>
+              <p style="font-size:13.5px; line-height:21px;">Sign in with Email, Phone OTP, or Google to access your exam workspace, AI Solver, practice tests, bookmarks, and notes.</p>
+              <ul>
+                <li>• Full verified PYQ archive &amp; KaTeX math</li>
+                <li>• Vision OCR Photo PYQ identification</li>
+                <li>• Live progress &amp; topic trend charts</li>
+              </ul>
+            </div>
+            <a class="btn btn-primary" style="width:100%;" href="./user/">Open Student Portal →</a>
+          </article>
+
+          <article class="portal-card">
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <span class="portal-kicker">Administrators</span>
+              <h3 class="font-headline" style="font-size:24px; line-height:32px;">Admin Content Panel</h3>
+              <p style="font-size:13.5px; line-height:21px; color:var(--text-secondary);">Manage exam catalogs (English &amp; हिंदी), sub-branches, bulk question staging via Normal Text or JSON, and verification.</p>
+              <ul style="color:var(--text);">
+                <li>• Exam &amp; sub-branch syllabus editor</li>
+                <li>• Bulk PYQ importer &amp; QA staging</li>
+                <li>• Student report triage &amp; approvals</li>
+              </ul>
+            </div>
+            <a class="btn" style="width:100%;" href="./admin/">Open Admin Panel →</a>
+          </article>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
-    PYQora Study Archive • Firebase Project <code>pyqora-8842c</code>
+    <div class="container footer-inner">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span class="font-headline" style="font-size:16px; color:var(--text);">PYQora</span>
+        <span>— Your AI Partner for Previous Year Questions.</span>
+      </div>
+      <div class="footer-links">
+        <a href="#exams">Exams</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="./user/">Student Portal</a>
+        <a href="./admin/">Admin Panel</a>
+        <span class="mono" style="font-size:12px;">pyqora-8842c</span>
+      </div>
+    </div>
   </footer>
 
   <script>

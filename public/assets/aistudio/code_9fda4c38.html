@@ -1,0 +1,257 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — PYQora</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-blue': '#155EEF',
+        'brand-blue-hover': '#0047C1',
+        'brand-blue-tint': '#EFF4FF',
+        'dark-navy': '#0F172A',
+        'on-dark-navy': '#FFFFFF',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#155EEF',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#EFF4FF',
+        'light-on-primary-container': '#003DA9',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F1F5F9',
+        'light-on-secondary-container': '#1E293B',
+        'light-tertiary': '#0F172A',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E2E8F0',
+        'light-on-tertiary-container': '#0F172A',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F1F5F9',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#8CA8FF',
+        'dark-primary': '#8CA8FF',
+        'dark-on-primary': '#002979',
+        'dark-primary-container': '#155EEF',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#94A3B8',
+        'dark-on-secondary': '#0F172A',
+        'dark-secondary-container': '#1E293B',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-tertiary': '#CBD5E1',
+        'dark-on-tertiary': '#0F172A',
+        'dark-tertiary-container': '#334155',
+        'dark-on-tertiary-container': '#F8FAFC',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1120',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0F172A',
+        'dark-surface-dim': '#0B1120',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#090D16',
+        'dark-surface-container-low': '#131C31',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-surface-container-highest': '#475569',
+        'dark-on-surface': '#F1F5F9',
+        'dark-surface-variant': '#1E293B',
+        'dark-on-surface-variant': '#94A3B8',
+        'dark-outline': '#64748B',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0F172A',
+        'dark-inverse-primary': '#155EEF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '56px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[1024px] grid grid-cols-1 lg:grid-cols-12" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Dark Navy / Brand Showcase Panel -->
+    <section class="lg:col-span-6 bg-dark-navy text-on-dark-navy p-8 lg:p-14 flex flex-col justify-between gap-12">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded bg-light-primary flex items-center justify-center text-light-on-primary">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 6.5C4 5.12 5.12 4 6.5 4H13.5C14.88 4 16 5.12 16 6.5V13.5C16 14.88 14.88 16 13.5 16H6.5C5.12 16 4 14.88 4 13.5V6.5Z" stroke="currentColor" stroke-width="2"></path>
+            <path d="M12 12L20 20M20 12V20H12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </div>
+        <span class="font-headline text-headline-sm text-on-dark-navy">PYQora</span>
+      </div>
+
+      <div class="flex flex-col gap-5 max-w-lg">
+        <span class="inline-flex items-center self-start gap-2 px-3 py-1 rounded-full bg-dark-surface-container border border-dark-outline-variant font-label text-label-md text-dark-primary">
+          <span class="w-1.5 h-1.5 rounded-full bg-dark-primary"></span>
+          Android + Web Cloud Sync
+        </span>
+        <h1 class="font-headline text-display-lg-mobile lg:text-display-lg text-on-dark-navy text-balance">
+          Master Previous Year Questions with Precision &amp; AI.
+        </h1>
+        <p class="font-body text-body-lg text-dark-on-surface-variant text-pretty">
+          Solve verified JEE, GATE, NEET, UPSC, SSC, and Entrance PYQs with instant KaTeX equations, MSQ &amp; NAT evaluation, topic trend analytics, and grounded AI explanations.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between pt-6 border-t border-dark-outline-variant font-body text-body-sm text-dark-on-surface-variant">
+        <span>PYQora Study Archive • Synced across devices</span>
+        <span class="font-mono text-mono-sm">v2.4 Web Hub</span>
+      </div>
+    </section>
+
+    <!-- Right Sign-In Form Panel -->
+    <main class="lg:col-span-6 bg-light-background flex items-center justify-center p-6 sm:p-12">
+      <div class="w-full max-w-md bg-light-surface border border-light-outline-variant rounded-lg p-8 shadow-sm flex flex-col gap-6">
+        <div class="flex flex-col items-center text-center gap-2">
+          <div class="w-10 h-10 rounded bg-light-primary flex items-center justify-center text-light-on-primary">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 6.5C4 5.12 5.12 4 6.5 4H13.5C14.88 4 16 5.12 16 6.5V13.5C16 14.88 14.88 16 13.5 16H6.5C5.12 16 4 14.88 4 13.5V6.5Z" stroke="currentColor" stroke-width="2"></path>
+              <path d="M12 12L20 20M20 12V20H12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </div>
+          <span class="font-label text-label-md text-light-on-surface-variant">Verified PYQ Workspace</span>
+          <h2 class="font-headline text-headline-md text-light-on-surface">Sign in to your study hub</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">
+            100% synced with your PYQora Android progress, bookmarks, notes, and AI chats.
+          </p>
+        </div>
+
+        <!-- Email / Phone OTP Toggle -->
+        <div role="tablist" class="grid grid-cols-2 p-1 rounded bg-light-surface-container border border-light-outline-variant">
+          <button role="tab" aria-selected="true" type="button" class="py-1.5 rounded-sm bg-light-surface text-light-on-surface shadow-sm font-label text-label-lg">Email</button>
+          <button role="tab" aria-selected="false" type="button" class="py-1.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-lg">Phone OTP</button>
+        </div>
+
+        <form class="flex flex-col gap-4">
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface">Email or username</span>
+            <input type="text" value="ashif.ikbal@pyqora.in" class="w-full px-3.5 py-2.5 rounded bg-light-background border border-light-outline-variant font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-light-on-surface">Password</span>
+            <input type="password" value="••••••••" class="w-full px-3.5 py-2.5 rounded bg-light-background border border-light-outline-variant font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-2 focus:ring-light-primary/20">
+          </label>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full h-11 rounded bg-light-primary text-light-on-primary hover:bg-brand-blue-hover font-label text-label-lg transition-colors">
+            Sign In
+          </button>
+        </form>
+
+        <div class="flex items-center justify-between font-label text-label-md">
+          <a href="#" class="text-light-primary hover:underline">Create new account</a>
+          <a href="#" class="text-light-primary hover:underline">Forgot password?</a>
+        </div>
+
+        <div class="relative flex items-center py-1">
+          <div class="flex-1 border-t border-light-outline-variant"></div>
+          <span class="px-3 font-body text-body-sm text-light-on-surface-variant">or continue with</span>
+          <div class="flex-1 border-t border-light-outline-variant"></div>
+        </div>
+
+        <button type="button" class="w-full h-10 rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container flex items-center justify-center gap-2 font-label text-label-lg text-light-on-surface transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_circle</span>
+          <span>Continue with Google</span>
+        </button>
+
+        <div class="flex items-center justify-between pt-2 font-label text-label-md text-light-on-surface-variant">
+          <a href="#" class="hover:text-light-on-surface">← Portal Home</a>
+          <span class="text-light-primary">Cloud Sync Active</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>
